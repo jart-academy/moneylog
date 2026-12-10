@@ -1,4 +1,6 @@
 import { store, uid, sampleTransactions } from './store.js';
+import { sync, initSync, login, logout, createFamily, joinFamily, mergePersonal, setMyMember, addMeAsMember,
+  renameFamily, renewInvite, removeAccount, leaveFamily, formatCode } from './sync.js';
 
 /* ---------- 도우미 ---------- */
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -97,14 +99,14 @@ function renderHome() {
 
   if (d.transactions.length === 0) {
     return `
-      <header class="page-head"><h1>우리집 머니로그</h1></header>
+      <header class="page-head"><h1>우리집 머니로그</h1>${syncPill()}</header>
       <section class="empty card">
         <div class="empty-emoji">👋</div>
         <h2>첫 내역을 적어볼까요?</h2>
         <p>오늘 쓴 돈, 들어온 돈을 한 줄씩 적으면<br>이번 달 흐름을 한눈에 보여드려요.</p>
         <div class="row-btns">
           <button class="btn primary" data-action="add">＋ 내역 추가</button>
-          <button class="btn" data-action="sample">예시 데이터로 둘러보기</button>
+          ${store.isShared() ? '' : '<button class="btn" data-action="sample">예시 데이터로 둘러보기</button>'}
         </div>
       </section>`;
   }
@@ -130,7 +132,7 @@ function renderHome() {
 
   return `
     <header class="page-head">
-      <h1>우리집 머니로그</h1>
+      <div class="title-row"><h1>우리집 머니로그</h1>${syncPill()}</div>
       ${monthSwitcher()}
     </header>
 
@@ -310,6 +312,7 @@ function renderSettings() {
   return `
     <header class="page-head"><h1>설정</h1></header>
     <div class="grid">
+      ${familyCard()}
       <section class="card">
         <div class="card-head"><h2>가족 구성원</h2><button class="btn sm" data-action="add-member">＋ 추가</button></div>
         <ul class="edit-list">
@@ -336,13 +339,15 @@ function renderSettings() {
 
       <section class="card span2">
         <div class="card-head"><h2>데이터</h2></div>
-        <p class="muted">지금은 이 기기에만 저장돼요. 다른 기기로 옮길 때는 백업 파일을 저장해서 불러오세요.</p>
+        <p class="muted">${store.isShared()
+          ? '가족 가계부는 구글 계정에 저장되고, 가족 모두에게 실시간으로 보여요. 백업 파일도 가끔 저장해 두세요.'
+          : '지금은 이 기기에만 저장돼요. 다른 기기로 옮길 때는 백업 파일을 저장해서 불러오세요.'}</p>
         <div class="row-btns">
           <button class="btn" data-action="export-json">백업 파일 저장</button>
           <label class="btn">백업 불러오기<input type="file" accept="application/json,.json" data-input="import" hidden></label>
           <button class="btn" data-action="export-csv">엑셀용 CSV 내보내기</button>
-          <button class="btn" data-action="sample">예시 데이터 넣기</button>
-          <button class="btn danger" data-action="reset">전체 초기화</button>
+          ${store.isShared() ? '' : '<button class="btn" data-action="sample">예시 데이터 넣기</button>'}
+          ${store.isShared() ? '' : '<button class="btn danger" data-action="reset">전체 초기화</button>'}
         </div>
       </section>
 
@@ -355,6 +360,125 @@ function renderSettings() {
     </div>`;
 }
 
+/* ---------- 가족 연동 ---------- */
+const JOIN_KEY = 'moneylog:join';
+let afterJoin = false;
+const inviteLink = () => `${location.origin}${location.pathname}?join=${sync.state.household?.inviteCode || ''}`;
+
+async function run(fn) {
+  try { await fn(); } catch (e) { alert(e.message || '문제가 생겼어요.'); }
+}
+
+function syncPill() {
+  const st = sync.state.status;
+  if (st === 'family') return `<a href="#settings" class="pill on" title="가족 연동 중">● ${esc(sync.state.household?.name || '가족')} 연동 중</a>`;
+  if (st === 'loading') return '<span class="pill">연결 중…</span>';
+  if (st === 'off') return '';
+  return '<a href="#settings" class="pill">이 기기에만 저장 중</a>';
+}
+
+function familyCard() {
+  const s = sync.state;
+  const head = '<div class="card-head"><h2>가족 연동</h2></div>';
+  const err = s.error ? `<p class="neg small">${esc(s.error)}</p>` : '';
+  if (s.status === 'off') return '';
+  if (s.status === 'loading') return `<section class="card span2 fam">${head}<p class="muted">연결하는 중…</p></section>`;
+  if (s.status === 'error') return `<section class="card span2 fam">${head}<p class="muted">${esc(s.error)}</p></section>`;
+
+  if (s.status === 'signedOut') {
+    const pending = sessionStorage.getItem(JOIN_KEY);
+    return `<section class="card span2 fam">${head}
+      ${pending ? `<p><b>초대를 받으셨네요!</b> 구글로 로그인하면 바로 가족 가계부에 참여할 수 있어요.</p>` : ''}
+      <p class="muted">가족이 <b>각자 자기 구글 계정</b>으로 로그인하고 같은 가족 가계부를 함께 써요. 비밀번호를 공유하지 않아도 돼요.</p>
+      ${err}
+      <button class="btn gbtn" data-action="fam-login">${GSVG} 구글로 로그인</button>
+    </section>`;
+  }
+
+  const who = `<p class="muted small">${esc(s.user?.email || '')} 로그인 중 · <button class="linkbtn" data-action="fam-logout">로그아웃</button></p>`;
+
+  if (s.status === 'noFamily') {
+    const pending = sessionStorage.getItem(JOIN_KEY) || '';
+    return `<section class="card span2 fam">${head}${who}${err}
+      <div class="fam-choices">
+        <div class="fam-box">
+          <h3>초대 코드가 있어요</h3>
+          <p class="muted small">가족에게 받은 8자리 코드를 넣어 주세요.</p>
+          <div class="join-row"><input id="join-code" placeholder="예: 7K3Q-9QF2" value="${esc(formatCode(pending.toUpperCase().replace(/[^A-Z0-9]/g, '')))}" autocapitalize="characters" autocomplete="off">
+          <button class="btn primary" data-action="fam-join">참여하기</button></div>
+        </div>
+        <div class="fam-box">
+          <h3>처음이에요</h3>
+          <p class="muted small">우리 가족 가계부를 만들고 가족을 초대해요. 지금 이 기기의 기록이 그대로 옮겨져요.</p>
+          <button class="btn" data-action="fam-create">＋ 우리 가족 만들기</button>
+        </div>
+      </div>
+    </section>`;
+  }
+
+  // 가족 연동 중
+  const h = s.household, d = store.get();
+  const memberName = (id) => d.members.find((m) => m.id === id)?.name;
+  const accounts = (h.memberUids || []).map((u) => {
+    const p = h.profiles?.[u] || {};
+    const mid = h.links?.[u];
+    const mine = u === s.user.uid;
+    return `<li><span class="dot lg" style="--c:${esc(d.members.find((m) => m.id === mid)?.color || '#adb5bd')}"></span>
+      <b>${esc(memberName(mid) || '미지정')}</b><span class="muted small ell">${esc(p.email || p.name || '')}</span>
+      ${mine ? '<button class="btn sm" data-action="fam-me">나는 누구?</button>'
+        : sync.isOwner ? `<button class="icon-btn danger" data-action="fam-remove" data-uid="${esc(u)}" aria-label="내보내기">✕</button>` : ''}</li>`;
+  }).join('');
+  const localCount = store.personal().transactions.length;
+  const showMerge = (afterJoin || localCount) && !prefs.merged && localCount > 0 && !sync.isOwner;
+
+  return `<section class="card span2 fam">
+    <div class="card-head"><h2>가족 연동 <span class="pill on">● 연동 중</span></h2>
+      <button class="btn sm" data-action="fam-rename">${esc(h.name || '우리 가족')} ✎</button></div>
+    ${who}${err}
+    ${showMerge ? `<div class="notice">이 기기에만 적어 둔 내역이 <b>${localCount}건</b> 있어요. 가족 가계부에 합칠까요?
+      <div class="row-btns"><button class="btn sm primary" data-action="fam-merge">합치기</button><button class="btn sm" data-action="fam-merge-skip">괜찮아요</button></div></div>` : ''}
+    <div class="invite">
+      <span class="muted small">가족 초대 코드</span>
+      <strong class="code">${esc(formatCode(h.inviteCode))}</strong>
+      <div class="row-btns">
+        <button class="btn sm primary" data-action="fam-copy">코드·링크 복사</button>
+        ${navigator.share ? '<button class="btn sm" data-action="fam-share">공유하기</button>' : ''}
+        <button class="btn sm" data-action="fam-renew">새 코드</button>
+      </div>
+    </div>
+    <h3 class="sub">참여한 계정 ${h.memberUids?.length || 0}명</h3>
+    <ul class="people accounts">${accounts}</ul>
+    <div class="row-btns"><button class="btn sm danger" data-action="fam-leave">가족 가계부에서 나가기</button></div>
+  </section>`;
+}
+
+const GSVG = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+
+function openFamilySheet(kind) {
+  const d = kind === 'create' ? store.personal() : store.get();
+  const taken = new Set(Object.entries(sync.state.household?.links || {}).filter(([u]) => u !== sync.state.user?.uid).map(([, m]) => m));
+  const chips = d.members.map((m) => `<button type="button" class="chip ${sync.myMemberId === m.id ? 'on' : ''}" data-action="fam-pick" data-v="${esc(m.id)}" ${taken.has(m.id) ? 'disabled title="다른 가족이 이미 골랐어요"' : ''}>
+    <span class="dot" style="--c:${esc(m.color)}"></span>${esc(m.name)}</button>`).join('');
+  sheet.innerHTML = kind === 'create' ? `
+    <div class="form">
+      <div class="sheet-head"><h2>우리 가족 만들기</h2><button type="button" class="icon-btn" data-action="close" aria-label="닫기">✕</button></div>
+      <label>가족 이름<input id="fam-name" value="우리 가족" maxlength="20"></label>
+      <fieldset><legend>나는 누구인가요?</legend><div class="chips">${chips}</div></fieldset>
+      <p class="muted small">지금 이 기기의 기록(내역 ${d.transactions.length}건, 카테고리, 예산)이 가족 가계부로 옮겨져요.</p>
+      <p class="form-err" id="f-err" role="alert"></p>
+      <div class="sheet-foot"><button type="button" class="btn primary grow" data-action="fam-create-go">만들기</button></div>
+    </div>` : `
+    <div class="form">
+      <div class="sheet-head"><h2>나는 누구인가요?</h2><button type="button" class="icon-btn" data-action="close" aria-label="닫기">✕</button></div>
+      <p class="muted small">고르면 새 내역의 '누가'에 자동으로 선택돼요.</p>
+      <div class="chips">${chips}</div>
+      <label>목록에 없으면 이름을 적어 주세요<input id="me-new" placeholder="예: 할머니" maxlength="10"></label>
+      <p class="form-err" id="f-err" role="alert"></p>
+      <div class="sheet-foot"><button type="button" class="btn primary grow" data-action="fam-me-go">확인</button></div>
+    </div>`;
+  sheet.showModal();
+}
+
 /* ---------- 입력 시트 ---------- */
 let draft = null;
 
@@ -363,7 +487,8 @@ function openSheet(tx) {
   draft = tx ? { ...tx } : {
     id: null, type: 'expense', amount: 0, categoryId: null, title: '',
     date: ui.month === thisMonth() ? todayStr() : `${ui.month}-01`,
-    memberId: prefs.memberId && d.members.some((m) => m.id === prefs.memberId) ? prefs.memberId : d.members[0]?.id,
+    memberId: sync.myMemberId && d.members.some((m) => m.id === sync.myMemberId) ? sync.myMemberId
+      : prefs.memberId && d.members.some((m) => m.id === prefs.memberId) ? prefs.memberId : d.members[0]?.id,
     method: prefs.method && d.methods.includes(prefs.method) ? prefs.method : d.methods[0] || '',
     memo: '',
   };
@@ -574,6 +699,63 @@ document.addEventListener('click', (e) => {
     case 'reset':
       if (confirm('모든 내역과 설정을 지우고 처음 상태로 돌릴까요? 되돌릴 수 없어요.')) { store.reset(); toast('초기화했어요'); }
       break;
+    case 'fam-login': run(login); break;
+    case 'fam-logout': if (confirm('로그아웃할까요? 가족 가계부는 구글 계정에 그대로 남아 있어요.')) run(logout); break;
+    case 'fam-create': openFamilySheet('create'); break;
+    case 'fam-join': {
+      const code = $('#join-code')?.value || '';
+      run(async () => { await joinFamily(code); sessionStorage.removeItem(JOIN_KEY); toast('가족 가계부에 참여했어요'); afterJoin = true; });
+      break;
+    }
+    case 'fam-create-go': {
+      const name = $('#fam-name').value.trim() || '우리 가족';
+      const memberId = sheet.querySelector('[data-action="fam-pick"].on')?.dataset.v;
+      if (!memberId) { $('#f-err').textContent = '나는 누구인지 골라 주세요.'; return; }
+      sheet.close();
+      run(async () => { await createFamily({ name, memberId }); toast('가족 가계부를 만들었어요. 초대 코드를 가족에게 보내 주세요'); });
+      break;
+    }
+    case 'fam-pick': $$('[data-action="fam-pick"]', sheet).forEach((x) => x.classList.toggle('on', x === b)); $('#f-err').textContent = ''; break;
+    case 'fam-me-go': {
+      const picked = sheet.querySelector('[data-action="fam-pick"].on')?.dataset.v;
+      const newName = $('#me-new')?.value.trim();
+      if (!picked && !newName) { $('#f-err').textContent = '고르거나 이름을 적어 주세요.'; return; }
+      sheet.close();
+      run(async () => { picked ? await setMyMember(picked) : await addMeAsMember(newName, '#7950f2'); toast('반가워요!'); });
+      break;
+    }
+    case 'fam-me': openFamilySheet('me'); break;
+    case 'fam-copy': {
+      const link = inviteLink();
+      navigator.clipboard?.writeText(`우리집 머니로그 초대 코드: ${formatCode(sync.state.household.inviteCode)}\n${link}`)
+        .then(() => toast('초대 코드와 링크를 복사했어요'), () => prompt('복사해서 보내 주세요', link));
+      break;
+    }
+    case 'fam-share':
+      navigator.share?.({ title: '우리집 머니로그 초대', text: `초대 코드: ${formatCode(sync.state.household.inviteCode)}`, url: inviteLink() }).catch(() => {});
+      break;
+    case 'fam-renew':
+      if (confirm('새 초대 코드를 만들까요? 예전 코드로는 더 이상 참여할 수 없어요.')) run(async () => { await renewInvite(); toast('새 초대 코드를 만들었어요'); });
+      break;
+    case 'fam-rename': {
+      const n = prompt('가족 이름', sync.state.household.name || '');
+      if (n && n.trim()) run(() => renameFamily(n.trim()));
+      break;
+    }
+    case 'fam-remove': {
+      const p = sync.state.household.profiles?.[b.dataset.uid];
+      if (confirm(`${p?.name || p?.email || '이 계정'}을(를) 가족에서 내보낼까요? 적어 둔 내역은 남아 있어요.`)) run(() => removeAccount(b.dataset.uid));
+      break;
+    }
+    case 'fam-leave':
+      if (confirm('가족 가계부에서 나갈까요? 이 기기에서는 더 이상 가족 기록이 보이지 않아요. (가족 기록은 그대로 남아요)')) run(async () => { await leaveFamily(); toast('가족 가계부에서 나왔어요'); });
+      break;
+    case 'fam-merge': {
+      const n = store.personal().transactions.length;
+      if (confirm(`이 기기에만 적어 둔 내역 ${n}건을 가족 가계부에 합칠까요?`)) run(async () => { await mergePersonal(); prefs.merged = true; savePrefs(); toast(`${n}건을 합쳤어요`); });
+      break;
+    }
+    case 'fam-merge-skip': prefs.merged = true; savePrefs(); render(); break;
     case 'install':
       installPrompt?.prompt();
       installPrompt?.userChoice.finally(() => { installPrompt = null; render(); });
@@ -635,6 +817,11 @@ document.addEventListener('keydown', (e) => {
 
 sheet.addEventListener('close', () => { draft = null; });
 store.subscribe(() => render());
+sync.subscribe(() => {
+  render();
+  // 가족에 들어왔는데 '나는 누구'가 정해지지 않았으면 물어보기
+  if (sync.state.status === 'family' && !sync.myMemberId && !sheet.open) openFamilySheet('me');
+});
 window.addEventListener('hashchange', () => { render(); view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
 
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; if (route() === 'settings') render(); });
@@ -642,6 +829,14 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
+
+// 초대 링크(?join=코드)로 열었을 때: 코드를 기억해 두었다가 로그인 후 참여 화면에 채워 줌
+const joinParam = new URLSearchParams(location.search).get('join');
+if (joinParam) {
+  sessionStorage.setItem(JOIN_KEY, joinParam);
+  history.replaceState(null, '', location.pathname + '#settings');
+}
+initSync();
 
 // 앱 바로가기(manifest shortcuts)로 열었을 때
 if (new URLSearchParams(location.search).get('action') === 'add') setTimeout(() => openSheet(null), 100);

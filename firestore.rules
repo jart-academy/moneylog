@@ -1,0 +1,56 @@
+rules_version = '2';
+// 우리집 머니로그 보안 규칙
+// - 가족 가계부는 그 가족으로 참여한 계정만 읽고 쓸 수 있어요.
+// - 가족이 아닌 사람은 올바른 초대 코드를 알 때만 "자기 자신"을 구성원으로 추가할 수 있어요.
+// Firebase 콘솔 → Firestore Database → 규칙 탭에 이 내용을 그대로 붙여넣고 [게시]를 누르세요.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function household(hid) { return get(/databases/$(database)/documents/households/$(hid)).data; }
+    function isMember(hid) { return signedIn() && request.auth.uid in household(hid).memberUids; }
+
+    // 내가 어느 가족에 속했는지 (본인만)
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // 초대 코드: 코드를 아는 사람만 하나씩 조회 가능 (목록 조회 불가)
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && isMember(request.resource.data.hid);
+      allow delete: if signedIn() && isMember(resource.data.hid);
+    }
+
+    match /households/{hid} {
+      allow read: if signedIn() && request.auth.uid in resource.data.memberUids;
+
+      // 가족 만들기: 만든 사람 혼자로 시작
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.memberUids == [request.auth.uid];
+
+      allow update: if signedIn() && (
+        // 가족 구성원: 자유롭게 수정 (만든 사람 정보는 못 바꿈)
+        (request.auth.uid in resource.data.memberUids
+          && request.resource.data.ownerUid == resource.data.ownerUid)
+        ||
+        // 초대 코드로 참여: 나 자신만 추가, 코드가 이 가족 것인지 확인
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids', 'joinCode'])
+          && request.resource.data.memberUids.hasAll(resource.data.memberUids)
+          && request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1
+          && request.auth.uid in request.resource.data.memberUids
+          && get(/databases/$(database)/documents/invites/$(request.resource.data.joinCode)).data.hid == hid)
+      );
+
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+
+      // 내역: 가족 구성원만
+      match /transactions/{txid} {
+        allow read, write: if isMember(hid);
+      }
+    }
+  }
+}

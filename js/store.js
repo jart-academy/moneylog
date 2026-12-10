@@ -68,14 +68,17 @@ export function sampleTransactions(month) {
   }));
 }
 
-function load() {
+// 저장 위치: 로그인 안 하면 'moneylog:v1'(이 기기), 가족 연동 중이면 'moneylog:family:<가족ID>'(가족 기록의 오프라인 사본)
+let storageKey = KEY;
+
+function load(key = storageKey) {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return defaultData();
+    const raw = localStorage.getItem(key);
+    if (!raw) return key === KEY ? defaultData() : null;
     const data = JSON.parse(raw);
-    return validate(data) ? data : defaultData();
+    return validate(data) ? data : (key === KEY ? defaultData() : null);
   } catch {
-    return defaultData();
+    return key === KEY ? defaultData() : null;
   }
 }
 
@@ -87,38 +90,82 @@ export function validate(d) {
 
 let data = load();
 const listeners = new Set();
+// 가족 연동 중일 때 서버로 보내는 통로 (sync.js가 연결). 없으면 이 기기에만 저장.
+let adapter = null;
+
+const settingsOf = (d) => ({ members: d.members, categories: d.categories, methods: d.methods });
 
 function persist() {
-  localStorage.setItem(KEY, JSON.stringify(data));
+  localStorage.setItem(storageKey, JSON.stringify(data));
   listeners.forEach((fn) => fn(data));
+}
+
+// 바뀐 내역과 설정을 찾아 서버로 보냄
+function pushChanges(before, after) {
+  if (!adapter) return;
+  const prev = new Map(before.transactions.map((t) => [t.id, JSON.stringify(t)]));
+  const upserts = [], deletes = [];
+  for (const t of after.transactions) if (prev.get(t.id) !== JSON.stringify(t)) upserts.push(t);
+  const now = new Set(after.transactions.map((t) => t.id));
+  for (const id of prev.keys()) if (!now.has(id)) deletes.push(id);
+  const settingsChanged = JSON.stringify(settingsOf(before)) !== JSON.stringify(settingsOf(after));
+  adapter.push({ upserts, deletes, settings: settingsChanged ? settingsOf(after) : null });
+}
+
+function change(fn) {
+  const before = adapter ? JSON.parse(JSON.stringify(data)) : null;
+  fn();
+  persist();
+  if (before) pushChanges(before, data);
 }
 
 export const store = {
   get: () => data,
   subscribe: (fn) => (listeners.add(fn), () => listeners.delete(fn)),
+  isShared: () => !!adapter,
 
   saveTx(tx) {
-    const now = Date.now();
-    const i = data.transactions.findIndex((t) => t.id === tx.id);
-    if (i >= 0) data.transactions[i] = { ...data.transactions[i], ...tx, updatedAt: now };
-    else data.transactions.push({ ...tx, id: tx.id || uid(), createdAt: now, updatedAt: now });
-    persist();
+    change(() => {
+      const now = Date.now();
+      const i = data.transactions.findIndex((t) => t.id === tx.id);
+      if (i >= 0) data.transactions[i] = { ...data.transactions[i], ...tx, updatedAt: now };
+      else data.transactions.push({ ...tx, id: tx.id || uid(), createdAt: now, updatedAt: now });
+    });
   },
   deleteTx(id) {
-    data.transactions = data.transactions.filter((t) => t.id !== id);
-    persist();
+    change(() => { data.transactions = data.transactions.filter((t) => t.id !== id); });
   },
   update(mutator) {
-    mutator(data);
-    persist();
+    change(() => mutator(data));
   },
   replaceAll(next) {
     if (!validate(next)) throw new Error('올바른 머니로그 백업 파일이 아니에요.');
+    change(() => { data = next; });
+  },
+  reset() {
+    if (adapter) throw new Error('가족 가계부는 초기화할 수 없어요.');
+    data = defaultData();
+    persist();
+  },
+
+  // ---- 가족 연동용 (sync.js에서만 사용) ----
+  personal: () => load(KEY),
+  // 가족 가계부로 전환: 저장해 둔 사본이 있으면 바로 보여주고, 서버 내용이 오면 갱신
+  attachShared(key, pushFn) {
+    storageKey = key;
+    adapter = { push: pushFn };
+    const cached = load(key);
+    if (cached) { data = cached; listeners.forEach((fn) => fn(data)); }
+  },
+  applyRemote(next) {
     data = next;
     persist();
   },
-  reset() {
-    data = defaultData();
-    persist();
+  // 이 기기 저장으로 돌아가기
+  detachShared() {
+    adapter = null;
+    storageKey = KEY;
+    data = load(KEY);
+    listeners.forEach((fn) => fn(data));
   },
 };
