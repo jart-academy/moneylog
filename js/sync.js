@@ -316,6 +316,13 @@ export async function addMeAsMember(name, color) {
   });
 }
 
+// 백업 파일을 저장했다고 가족 모두에게 기록 (언제·누가·몇 건)
+export async function markBackup(info) {
+  const h = sync.state.household;
+  if (!db || !h) return;
+  await F.updateDoc(F.doc(db, 'households', h.id), { lastBackup: clean(info) });
+}
+
 export async function renameFamily(name) {
   await F.updateDoc(F.doc(db, 'households', sync.state.household.id), { name });
 }

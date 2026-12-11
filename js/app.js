@@ -1,5 +1,5 @@
 import { store, uid, sampleTransactions } from './store.js';
-import { sync, initSync, login, logout, createFamily, joinFamily, mergePersonal, setMyMember, addMeAsMember,
+import { sync, initSync, login, logout, createFamily, joinFamily, mergePersonal, setMyMember, addMeAsMember, markBackup,
   renameFamily, renewInvite, removeAccount, leaveFamily, formatCode, pushStatus, enablePush, disablePush } from './sync.js';
 
 /* ---------- 도우미 ---------- */
@@ -170,6 +170,7 @@ function renderHome() {
       ${monthSwitcher()}
     </header>
     ${installBanner()}
+    ${backupBanner()}
 
     <section class="stats one">
       <div class="stat card"><span>이번 달 지출</span><strong class="expense">${won(T.expense)}</strong></div>
@@ -372,12 +373,17 @@ function renderSettings() {
       ${catEditor('expense', '지출 카테고리')}
 
       <section class="card span2">
-        <div class="card-head"><h2>데이터</h2></div>
+        <div class="card-head"><h2>데이터 · 백업</h2></div>
         <p class="muted">${store.isShared()
           ? '가족 가계부는 구글 계정에 저장되고, 가족 모두에게 실시간으로 보여요. 백업 파일도 가끔 저장해 두세요.'
           : '지금은 이 기기에만 저장돼요. 다른 기기로 옮길 때는 백업 파일을 저장해서 불러오세요.'}</p>
+        <div class="set-rows">
+          <div class="set-row"><span>마지막 백업${store.isShared() ? ' <small>(가족 공용)</small>' : ''}<small>${backupInfo()}</small></span></div>
+          <div class="set-row"><span>매달 백업 알림<small>백업한 지 ${BACKUP_DAYS}일이 지나면 홈 화면에 알려 드려요</small></span>
+            <button class="switch ${backupRemindOn() ? 'on' : ''}" role="switch" aria-checked="${backupRemindOn()}" aria-label="매달 백업 알림" data-action="backup-remind"></button></div>
+        </div>
         <div class="row-btns">
-          <button class="btn" data-action="export-json">백업 파일 저장</button>
+          <button class="btn primary" data-action="export-json">백업 파일 저장</button>
           <label class="btn">백업 불러오기<input type="file" accept="application/json,.json" data-input="import" hidden></label>
           <button class="btn" data-action="export-csv">엑셀용 CSV 내보내기</button>
           ${store.isShared() ? '' : '<button class="btn" data-action="sample">예시 데이터 넣기</button>'}
@@ -664,6 +670,68 @@ function saveSheet() {
   toast(isNew ? '저장했어요' : '수정했어요');
 }
 
+/* ---------- 백업 ---------- */
+const BACKUP_DAYS = 30;               // 이만큼 지나면 홈에서 백업 안내
+const DAY = 86400000;
+const isMobile = () => /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+
+// 마지막 백업: 가족 가계부면 가족 모두 같은 기록, 아니면 이 기기 기록
+function lastBackup() {
+  const b = store.isShared() ? sync.state.household?.lastBackup : prefs.lastBackup;
+  return b && b.at ? b : null;
+}
+const daysSince = (at) => Math.floor((Date.now() - at) / DAY);
+const backupRemindOn = () => prefs.backupRemind !== false;
+
+function backupDue() {
+  const d = store.get();
+  if (!backupRemindOn() || d.transactions.length === 0) return false;
+  if (prefs.backupSnooze && Date.now() < prefs.backupSnooze) return false;
+  const b = lastBackup();
+  if (b) return daysSince(b.at) >= BACKUP_DAYS;
+  // 한 번도 안 했으면: 처음 적은 지 한 달이 지났을 때
+  const first = Math.min(...d.transactions.map((t) => t.createdAt || Date.now()));
+  return daysSince(first) >= BACKUP_DAYS;
+}
+
+function backupBanner() {
+  if (!backupDue()) return '';
+  const b = lastBackup();
+  return `
+    <section class="card backup-banner">
+      <span class="bb-emoji" aria-hidden="true">💾</span>
+      <div>
+        <b>${b ? `지난 백업이 ${daysSince(b.at)}일 전이에요` : '아직 백업 파일이 없어요'}</b>
+        <p>${store.isShared() ? '가족 기록은 구글 계정에 안전하게 있지만, 혹시 모르니 파일로도 한 부 저장해 두세요.'
+          : '지금은 이 기기에만 저장돼 있어요. 휴대폰을 바꾸거나 잃어버려도 괜찮도록 파일로 저장해 두세요.'}</p>
+        <div class="row-btns">
+          <button class="btn primary sm" data-action="export-json">지금 백업 저장</button>
+          <button class="btn sm" data-action="backup-snooze">다음 달에</button>
+        </div>
+      </div>
+    </section>`;
+}
+
+function backupInfo() {
+  const b = lastBackup();
+  if (!b) return '<span class="muted">아직 저장한 적 없어요</span>';
+  const dt = new Date(b.at);
+  const n = daysSince(b.at);
+  return `${dt.getFullYear()}년 ${dt.getMonth() + 1}월 ${dt.getDate()}일${b.by ? ' · ' + esc(b.by) : ''} · 내역 ${b.count ?? 0}건
+    <span class="pill ${n >= BACKUP_DAYS ? 'warn' : ''}">${n === 0 ? '오늘' : n + '일 전'}</span>`;
+}
+
+function saveBackup() {
+  const d = store.get();
+  download(`머니로그_백업_${todayStr()}.json`, JSON.stringify(d, null, 2), 'application/json');
+  const me = d.members.find((m) => m.id === sync.myMemberId);
+  const info = { at: Date.now(), by: `${me ? me.name + ' ' : ''}${isMobile() ? '휴대폰' : 'PC'}`, count: d.transactions.length };
+  prefs.lastBackup = info; delete prefs.backupSnooze; savePrefs();
+  if (store.isShared()) markBackup(info).catch(() => {});
+  render();
+  toast(isMobile() ? "백업 파일을 '다운로드' 폴더에 저장했어요" : '백업 파일을 저장했어요');
+}
+
 /* ---------- 내보내기 ---------- */
 function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -810,7 +878,9 @@ document.addEventListener('click', (e) => {
         store.update((x) => { x.categories[kind] = x.categories[kind].filter((c) => c.id !== id); });
       break;
     }
-    case 'export-json': download(`머니로그_백업_${todayStr()}.json`, JSON.stringify(d, null, 2), 'application/json'); break;
+    case 'export-json': saveBackup(); break;
+    case 'backup-snooze': prefs.backupSnooze = Date.now() + BACKUP_DAYS * DAY; savePrefs(); render(); toast('한 달 뒤에 다시 알려 드릴게요'); break;
+    case 'backup-remind': prefs.backupRemind = !backupRemindOn(); savePrefs(); render(); toast(prefs.backupRemind ? '백업 알림을 켰어요' : '백업 알림을 껐어요'); break;
     case 'export-csv': exportCsv(); break;
     case 'sample': {
       const m = thisMonth();

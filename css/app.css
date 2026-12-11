@@ -329,3 +329,20 @@ main { padding: 16px 16px calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)
 .edit-list .icon-btn.move:disabled { opacity: .25; cursor: default; }
 .edit-list li.moved { animation: moved .6s ease-out; border-radius: 12px; }
 @keyframes moved { from { background: var(--accent-soft); } to { background: transparent; } }
+
+/* 백업 */
+.backup-banner { display: flex; gap: 12px; align-items: flex-start; background: var(--accent-soft); border-color: transparent; margin-bottom: 12px; }
+.backup-banner .bb-emoji { font-size: 26px; line-height: 1.2; }
+.backup-banner b { font-size: 15px; }
+.backup-banner p { margin: 4px 0 10px; font-size: 13px; color: var(--muted); }
+.set-rows { margin: 4px 0 12px; }
+.set-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.set-row:last-child { border-bottom: 0; }
+.set-row > span { min-width: 0; }
+.set-row small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.set-row .pill { margin-left: 4px; }
+.pill.warn { background: #fff4e6; color: #d9480f; }
+.switch { flex: none; width: 46px; height: 28px; border-radius: 999px; border: 0; padding: 0; background: #ced4da; position: relative; cursor: pointer; transition: background .2s; }
+.switch::after { content: ''; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s; }
+.switch.on { background: var(--accent); }
+.switch.on::after { transform: translateX(18px); }
