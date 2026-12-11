@@ -73,6 +73,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => ap
 const ui = {
   month: thisMonth(),
   filter: { type: 'all', member: 'all', q: '' },
+  statsTab: 'all',   // 통계: all(전체 흐름) · cat(카테고리별)
+  statsBase: 'prev', // 카테고리 비교 기준: prev(지난달) · avg3(3개월 평균) · yoy(작년 같은 달)
 };
 
 const view = $('#view');
@@ -214,6 +216,119 @@ function trendChart() {
   </svg>`;
 }
 
+/* ---------- 카테고리별 통계 ---------- */
+// 한 달의 카테고리별 지출 합계
+function catSums(ym) {
+  const m = new Map();
+  for (const t of monthTx(ym)) m.set(t.categoryId, (m.get(t.categoryId) || 0) + t.amount);
+  return m;
+}
+const monthNum = (ym) => Number(ym.slice(5));
+
+// 비교 기준: 지난달 · 3개월 평균(기록 있는 달만) · 작년 같은 달
+function compareBase(kind) {
+  if (kind === 'avg3') {
+    const ms = [1, 2, 3].map((i) => shiftMonth(ui.month, -i));
+    const used = ms.filter((m) => monthTx(m).length);
+    const sum = new Map();
+    for (const m of used) for (const [k, v] of catSums(m)) sum.set(k, (sum.get(k) || 0) + v);
+    for (const [k, v] of sum) sum.set(k, Math.round(v / used.length));
+    return { title: '평소와 비교', legend: `${monthNum(ms[2])}~${monthNum(ms[0])}월 평균`, sums: sum, has: used.length > 0 };
+  }
+  const m = shiftMonth(ui.month, kind === 'yoy' ? -12 : -1);
+  return { title: kind === 'yoy' ? '작년과 비교' : '지난달과 비교', legend: kind === 'yoy' ? `작년 ${monthNum(m)}월` : `${monthNum(m)}월`, sums: catSums(m), has: monthTx(m).length > 0 };
+}
+
+const deltaBadge = (cur, base) => {
+  const d = Math.round(cur - base);
+  if (d === 0) return '<span class="delta eq">그대로</span>';
+  return d > 0 ? `<span class="delta up">▲ ${won(d)}</span>` : `<span class="delta down">▼ ${won(-d)}</span>`;
+};
+
+function catCompare() {
+  const L = lookup();
+  const cur = catSums(ui.month);
+  const base = compareBase(ui.statsBase);
+  const ids = [...new Set([...cur.keys(), ...base.sums.keys()])];
+  const rows = ids.map((id) => ({ id, c: cur.get(id) || 0, b: base.sums.get(id) || 0 }))
+    .sort((x, y) => Math.abs(y.c - y.b) - Math.abs(x.c - x.b) || y.c - x.c);
+  const max = Math.max(1, ...rows.flatMap((r) => [r.c, r.b]));
+  const chips = [['prev', '지난달'], ['avg3', '3개월 평균'], ['yoy', `작년 ${monthNum(ui.month)}월`]]
+    .map(([k, l]) => `<button class="chip ${ui.statsBase === k ? 'on' : ''}" data-action="stat-base" data-v="${k}">${l}</button>`).join('');
+  return `
+    <section class="card span2">
+      <div class="card-head"><h2>${base.title}</h2></div>
+      <div class="chips small base-chips">${chips}</div>
+      ${rows.length ? `
+        <div class="cmp-legend"><span><i class="cur"></i>${monthNum(ui.month)}월</span><span><i class="prev"></i>${esc(base.legend)}</span><span class="r">변화 큰 순</span></div>
+        ${base.has ? '' : `<p class="muted small">${esc(base.legend)}에는 기록이 없어요.</p>`}
+        <ul class="cmp">
+          ${rows.map((r) => { const c = L.cat(r.id); return `<li><button class="cmp-row" data-action="stat-cat" data-id="${esc(r.id)}">
+            <span class="nm">${esc(c.icon)} ${esc(c.name)}</span>
+            <span class="v">${won(r.c)} ${deltaBadge(r.c, r.b)}</span>
+            <span class="bb"><i class="cur" style="width:${(r.c / max) * 100}%"></i><i class="prev" style="width:${(r.b / max) * 100}%"></i></span>
+          </button></li>`; }).join('')}
+        </ul>
+        <p class="muted small center">카테고리를 누르면 자세히 볼 수 있어요 ›</p>`
+      : '<p class="muted">이 달과 비교할 달에 지출 기록이 없어요.</p>'}
+    </section>`;
+}
+
+function renderCatDetail(id) {
+  const L = lookup();
+  const c = L.cat(id);
+  const months = Array.from({ length: 6 }, (_, i) => shiftMonth(ui.month, i - 5));
+  const vals = months.map((m) => catSums(m).get(id) || 0);
+  const withData = months.filter((m) => monthTx(m).length);
+  const avg = withData.length ? Math.round(months.reduce((s, m, i) => s + (withData.includes(m) ? vals[i] : 0), 0) / withData.length) : 0;
+  const cur = vals[5];
+  const list = monthTx(ui.month).filter((t) => t.categoryId === id).sort(sortTx);
+  const pct = avg ? Math.round(((cur - avg) / avg) * 100) : 0;
+  return `
+    <header class="page-head">
+      <div class="title-row"><button class="icon-btn back" data-action="stat-back" aria-label="뒤로">‹</button><h1>${esc(c.icon)} ${esc(c.name)}</h1></div>
+      ${monthSwitcher()}
+    </header>
+    <section class="stats one">
+      <div class="stat card"><span>${monthNum(ui.month)}월 지출<br><small class="muted">6개월 평균 ${won(avg)}</small></span><strong class="expense">${won(cur)}</strong></div>
+    </section>
+    <div class="grid">
+      <section class="card">
+        <div class="card-head"><h2>최근 6개월</h2>${avg && cur ? (pct === 0 ? '<span class="delta eq">평균과 같아요</span>'
+          : `<span class="delta ${pct > 0 ? 'up' : 'down'}">평균보다 ${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)}%</span>`) : ''}</div>
+        ${catChart(months, vals, avg)}
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>${monthNum(ui.month)}월 내역 <span class="muted small">${list.length}건</span></h2></div>
+        ${list.length ? `<ul class="tx-list">${list.map((t) => txItem(t, L)).join('')}</ul>` : '<p class="muted">이 달에는 이 카테고리 내역이 없어요.</p>'}
+      </section>
+    </div>`;
+}
+
+function catChart(months, vals, avg) {
+  const max = Math.max(1, avg, ...vals);
+  const W = 420, H = 210, top = 22, bottom = 28, left = 8, right = 8;
+  const band = (W - left - right) / months.length;
+  const bw = Math.min(34, band / 2);
+  const h = H - top - bottom;
+  const y = (v) => top + h - (v / max) * h;
+  return `<svg class="trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 6개월 이 카테고리 지출">
+    <line x1="${left}" x2="${W - right}" y1="${y(0)}" y2="${y(0)}" class="axis"/>
+    ${months.map((m, i) => {
+      const cx = left + band * i + band / 2;
+      const v = vals[i], cur = m === ui.month;
+      const bh = Math.max(v > 0 ? 2 : 0, (v / max) * h);
+      return `<g>
+        <rect class="b-out ${cur ? '' : 'dim'}" x="${cx - bw / 2}" y="${top + h - bh}" width="${bw}" height="${bh}" rx="5"><title>${won(v)}</title></rect>
+        <text x="${cx}" y="${H - 8}" text-anchor="middle" class="${cur ? 'cur' : ''}">${monthNum(m)}월</text>
+        ${v ? `<text x="${cx}" y="${y(v) - 5}" text-anchor="middle" class="val ${cur ? 'cur' : ''}">${shortWon(v)}</text>` : ''}
+      </g>`;
+    }).join('')}
+    ${avg ? `<line x1="${left}" x2="${W - right}" y1="${y(avg)}" y2="${y(avg)}" class="avg-line"/>
+      <text x="${left + 2}" y="${y(avg) - 5}" class="avg-label">평균 ${shortWon(avg)}</text>` : ''}
+  </svg>`;
+}
+
 /* ---------- 내역 ---------- */
 function renderList() {
   const d = store.get();
@@ -255,6 +370,16 @@ function renderList() {
 
 /* ---------- 통계 ---------- */
 function renderStats() {
+  const catId = routeParts()[1];
+  if (catId) return renderCatDetail(catId);
+  const seg = `<div class="seg" role="tablist">
+      <button role="tab" aria-selected="${ui.statsTab === 'all'}" class="${ui.statsTab === 'all' ? 'on' : ''}" data-action="stat-tab" data-v="all">전체 흐름</button>
+      <button role="tab" aria-selected="${ui.statsTab === 'cat'}" class="${ui.statsTab === 'cat' ? 'on' : ''}" data-action="stat-tab" data-v="cat">카테고리별</button>
+    </div>`;
+  if (ui.statsTab === 'cat') return `
+    <header class="page-head"><h1>통계</h1>${monthSwitcher()}</header>
+    ${seg}
+    <div class="grid">${catCompare()}</div>`;
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(ui.month, i - 5));
   const rows = months.map((m) => ({ m, e: totals(monthTx(m)).expense }));
   const withData = rows.filter((r) => r.e);
@@ -264,6 +389,7 @@ function renderStats() {
       <h1>통계</h1>
       ${monthSwitcher()}
     </header>
+    ${seg}
     <section class="stats one">
       <div class="stat card"><span>월 평균 지출<br><small class="muted">최근 6개월 중 기록 있는 달</small></span><strong class="expense">${won(avg)}</strong></div>
     </section>
@@ -736,7 +862,8 @@ function exportCsv() {
 
 /* ---------- 화면 그리기 ---------- */
 const routes = { home: renderHome, list: renderList, stats: renderStats, settings: renderSettings };
-const route = () => (location.hash.slice(1) in routes ? location.hash.slice(1) : 'home');
+const routeParts = () => location.hash.slice(1).split('/').map(decodeURIComponent);
+const route = () => (routeParts()[0] in routes ? routeParts()[0] : 'home');
 
 function render({ keepFocus = false } = {}) {
   const r = route();
@@ -780,6 +907,10 @@ document.addEventListener('click', (e) => {
     case 'close': sheet.close(); break;
     case 'month': ui.month = shiftMonth(ui.month, Number(b.dataset.delta)); render(); break;
     case 'month-today': ui.month = thisMonth(); render(); break;
+    case 'stat-tab': ui.statsTab = v; render(); break;
+    case 'stat-base': ui.statsBase = v; render(); break;
+    case 'stat-cat': ui.catFromStats = true; location.hash = '#stats/' + encodeURIComponent(b.dataset.id); break;
+    case 'stat-back': if (ui.catFromStats) { ui.catFromStats = false; history.back(); } else location.hash = '#stats'; break;
     case 'filter-type': ui.filter.type = v; render(); break;
     case 'filter-member': ui.filter.member = v; render(); break;
 
@@ -1032,7 +1163,7 @@ sync.subscribe(() => {
   // 가족에 들어왔는데 '나는 누구'가 정해지지 않았으면 물어보기
   if (sync.state.status === 'family' && !sync.myMemberId && !sheet.open) openFamilySheet('me');
 });
-window.addEventListener('hashchange', () => { render(); view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { if (!routeParts()[1]) ui.catFromStats = false; render(); view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
 
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; render(); });
 window.addEventListener('appinstalled', () => { installPrompt = null; toast('머니로그가 설치됐어요. 홈 화면에서 열어 보세요'); render(); });
