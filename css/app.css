@@ -333,3 +333,11 @@ main { padding: 16px 16px calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)
 .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
 .swatch { width: 40px; height: 40px; border-radius: 999px; border: 3px solid var(--card); background: var(--c); box-shadow: 0 0 0 1px var(--line); display: grid; place-items: center; color: #fff; font-weight: 700; }
 .swatch.on { box-shadow: 0 0 0 2px var(--text); }
+
+/* ---- 홈: 앱 설치 안내 ---- */
+.install-cta { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "e t x" "b b b"; align-items: center; gap: 10px 12px; margin-bottom: 12px; background: var(--accent-soft); border-color: transparent; }
+.install-emoji { grid-area: e; font-size: 30px; line-height: 1; }
+.install-text { grid-area: t; display: grid; gap: 2px; min-width: 0; }
+.install-cta .btn.primary { grid-area: b; width: 100%; padding: 12px; font-size: 16px; }
+.install-cta .icon-btn { grid-area: x; }
+@media (min-width: 900px) { .install-cta { grid-template-columns: auto 1fr auto auto; grid-template-areas: "e t b x"; } .install-cta .btn.primary { width: auto; padding: 10px 20px; } }

@@ -117,6 +117,7 @@ function renderHome() {
   if (d.transactions.length === 0) {
     return `
       <header class="page-head"><h1>우리집 머니로그</h1>${syncPill()}</header>
+      ${installBanner()}
       <section class="empty card">
         <div class="empty-emoji">👋</div>
         <h2>첫 내역을 적어볼까요?</h2>
@@ -148,6 +149,7 @@ function renderHome() {
       <div class="title-row"><h1>우리집 머니로그</h1>${syncPill()}</div>
       ${monthSwitcher()}
     </header>
+    ${installBanner()}
 
     <section class="stats one">
       <div class="stat card"><span>이번 달 지출</span><strong class="expense">${won(T.expense)}</strong></div>
@@ -347,12 +349,29 @@ function renderSettings() {
     </div>`;
 }
 
-function installCardBody() {
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  if (standalone) return '<p class="muted">✅ 지금 앱으로 실행 중이에요. 이미 설치되어 있어요.</p>';
-  if (installPrompt) return '<p class="muted">이 기기에 머니로그를 앱으로 설치할 수 있어요.</p><button class="btn primary" data-action="install">앱 설치하기</button>';
+// 홈 화면 맨 위의 '앱으로 설치하기' 버튼: 앱으로 실행 중이거나(이미 설치), 설치할 수 없거나, 닫았으면 숨김
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const needsChrome = () => {
   const ua = navigator.userAgent;
-  if (/Android/i.test(ua) && (inAppBrowser() || !/Chrome\//.test(ua) || /SamsungBrowser|Whale|EdgA|OPR|Firefox/i.test(ua)))
+  return /Android/i.test(ua) && (!!inAppBrowser() || !/Chrome\//.test(ua) || /SamsungBrowser|Whale|EdgA|OPR|Firefox/i.test(ua));
+};
+function installBanner() {
+  if (isStandalone() || prefs.installHidden) return '';
+  if (!installPrompt && !needsChrome()) return '';
+  const chrome = !installPrompt;
+  return `<section class="install-cta card">
+    <span class="install-emoji" aria-hidden="true">📲</span>
+    <span class="install-text"><b>머니로그를 앱으로 설치하세요</b>
+      <span class="muted small">${chrome ? 'Chrome에서 열면 설치할 수 있어요' : '홈 화면에서 바로 열리고, 주소창 없이 앱처럼 써요'}</span></span>
+    <button class="btn primary" data-action="${chrome ? 'open-chrome' : 'install'}">${chrome ? 'Chrome으로 열기' : '앱으로 설치하기'}</button>
+    <button class="icon-btn" data-action="install-hide" aria-label="닫기" title="다시 보지 않기">✕</button>
+  </section>`;
+}
+
+function installCardBody() {
+  if (isStandalone()) return '<p class="muted">✅ 지금 앱으로 실행 중이에요. 이미 설치되어 있어요.</p>';
+  if (installPrompt) return '<p class="muted">이 기기에 머니로그를 앱으로 설치할 수 있어요.</p><button class="btn primary" data-action="install">앱 설치하기</button>';
+  if (needsChrome())
     return '<p class="muted">앱 설치는 <b>Chrome</b>에서 할 수 있어요.</p><button class="btn primary" data-action="open-chrome">Chrome으로 열기</button>';
   return `<p class="muted">설치 버튼이 안 보이면:<br>
     · 이미 설치되어 있을 수 있어요. 홈 화면이나 앱 목록에서 <b>머니로그</b>를 찾아 보세요.<br>
@@ -778,6 +797,7 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'fam-merge-skip': prefs.merged = true; savePrefs(); render(); break;
+    case 'install-hide': prefs.installHidden = true; savePrefs(); render(); toast('설정 → 앱 설치에서 언제든 설치할 수 있어요'); break;
     case 'install':
       installPrompt?.prompt();
       installPrompt?.userChoice.finally(() => { installPrompt = null; render(); });
@@ -859,8 +879,8 @@ sync.subscribe(() => {
 });
 window.addEventListener('hashchange', () => { render(); view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
 
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; if (route() === 'settings') render(); });
-window.addEventListener('appinstalled', () => { installPrompt = null; toast('머니로그가 설치됐어요. 홈 화면에서 열어 보세요'); if (route() === 'settings') render(); });
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; render(); });
+window.addEventListener('appinstalled', () => { installPrompt = null; toast('머니로그가 설치됐어요. 홈 화면에서 열어 보세요'); render(); });
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
