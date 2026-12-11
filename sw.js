@@ -1,6 +1,6 @@
 // 오프라인에서도 열리도록 앱 파일을 저장해 둡니다.
 // 파일을 고친 뒤 배포할 때는 VERSION 숫자를 올려 주세요.
-const VERSION = 'v20';
+const VERSION = 'v21';
 const CACHE = `moneylog-${VERSION}`;
 const ASSETS = [
   './', './index.html', './manifest.webmanifest',

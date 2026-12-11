@@ -897,6 +897,23 @@ document.addEventListener('keydown', (e) => {
 sheet.addEventListener('close', () => { draft = null; });
 // 결제수단 정리(한 번만): 체크카드·현금·김포페이·계좌이체를 앞쪽에, 김포페이가 없으면 추가
 const PAY_FRONT = ['체크카드', '현금', '김포페이', '계좌이체'];
+// 한 번만 하는 데이터 정리 (가족 가계부는 서버에서 받은 뒤에, 기기마다 한 번)
+const NEW_CATS = [
+  { id: 'c-grocery', name: '장보기·식료품', icon: '🥬', budget: 0 },
+  { id: 'c-mart', name: '장보기·생활용품', icon: '🛒', budget: 0 },
+];
+const MIGRATIONS = [
+  // pay1: 체크카드·현금·김포페이·계좌이체를 앞쪽에
+  ['pay1', (x) => { x.methods = [...PAY_FRONT, ...x.methods.filter((m) => !PAY_FRONT.includes(m))]; }],
+  // cat1: 식비 다음에 장보기 카테고리 2개
+  ['cat1', (x) => {
+    const list = x.categories.expense;
+    const add = NEW_CATS.filter((c) => !list.some((y) => y.id === c.id || y.name === c.name)).map((c) => ({ ...c }));
+    if (!add.length) return;
+    const at = list.findIndex((c) => c.id === 'c-food' || c.name === '식비');
+    list.splice(at < 0 ? 0 : at + 1, 0, ...add);
+  }],
+];
 function migrateMethods() {
   const st = sync.state.status, h = sync.state.household;
   let scope;
@@ -906,12 +923,15 @@ function migrateMethods() {
     scope = h.id;
   } else if (st === 'loading' || store.isShared()) return;
   else scope = 'personal';
-  const flag = `moneylog:mig:pay1:${scope}`;
-  if (localStorage.getItem(flag)) return;
-  localStorage.setItem(flag, '1');
-  const cur = store.get().methods;
-  const next = [...PAY_FRONT, ...cur.filter((m) => !PAY_FRONT.includes(m))];
-  if (JSON.stringify(next) !== JSON.stringify(cur)) store.update((x) => { x.methods = next; });
+  const todo = MIGRATIONS.filter(([k]) => !localStorage.getItem(`moneylog:mig:${k}:${scope}`));
+  if (!todo.length) return;
+  todo.forEach(([k]) => localStorage.setItem(`moneylog:mig:${k}:${scope}`, '1'));
+  const before = JSON.stringify([store.get().methods, store.get().categories]);
+  const draftData = JSON.parse(JSON.stringify(store.get()));
+  todo.forEach(([, fn]) => fn(draftData));
+  if (JSON.stringify([draftData.methods, draftData.categories]) !== before) {
+    store.update((x) => { x.methods = draftData.methods; x.categories = draftData.categories; });
+  }
 }
 
 store.subscribe(() => { render(); migrateMethods(); });

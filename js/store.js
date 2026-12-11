@@ -18,6 +18,8 @@ export function defaultData() {
     categories: {
       expense: [
         { id: 'c-food', name: '식비', icon: '🍚', budget: 800000 },
+        { id: 'c-grocery', name: '장보기·식료품', icon: '🥬', budget: 0 },
+        { id: 'c-mart', name: '장보기·생활용품', icon: '🛒', budget: 0 },
         { id: 'c-eat', name: '외식·카페', icon: '☕', budget: 300000 },
         { id: 'c-home', name: '주거·관리비', icon: '🏠', budget: 350000 },
         { id: 'c-phone', name: '통신', icon: '📱', budget: 120000 },
