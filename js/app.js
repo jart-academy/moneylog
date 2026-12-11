@@ -297,15 +297,39 @@ function renderStats() {
 }
 
 /* ---------- 설정 ---------- */
+// 순서 바꾸기 ▲▼ 버튼
+const moveBtns = (action, attrs, i, n, name) => `<span class="move-btns">
+  <button type="button" class="icon-btn move" data-action="${action}" ${attrs} data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="${esc(name)} 위로">▲</button>
+  <button type="button" class="icon-btn move" data-action="${action}" ${attrs} data-dir="1" ${i === n - 1 ? 'disabled' : ''} aria-label="${esc(name)} 아래로">▼</button></span>`;
+let movedRow = null; // 방금 옮긴 줄을 잠깐 표시하고, 같은 버튼을 계속 누를 수 있게 포커스 유지
+function swapAt(list, i, dir) {
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return false;
+  [list[i], list[j]] = [list[j], list[i]];
+  return true;
+}
+function afterMove() {
+  if (!movedRow) return;
+  const { row, dir } = movedRow; movedRow = null;
+  const li = document.querySelector(`[data-row="${row}"]`);
+  if (!li) return;
+  li.classList.add('moved');
+  setTimeout(() => li.classList.remove('moved'), 600);
+  const btn = li.querySelector(`[data-dir="${dir}"]:not([disabled])`);
+  btn?.focus({ preventScroll: true });
+  li.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
 function renderSettings() {
   const d = store.get();
   const catEditor = (kind, title) => `
     <section class="card">
       <div class="card-head"><h2>${title}</h2><button class="btn sm" data-action="add-cat" data-kind="${kind}">＋ 추가</button></div>
       <ul class="edit-list">
-        ${d.categories[kind].map((c) => `<li>
+        ${d.categories[kind].map((c, i, arr) => `<li data-row="cat-${esc(c.id)}">
           <input class="emoji-in" value="${esc(c.icon)}" data-edit="cat-icon" data-kind="${kind}" data-id="${esc(c.id)}" aria-label="아이콘" maxlength="4">
           <input value="${esc(c.name)}" data-edit="cat-name" data-kind="${kind}" data-id="${esc(c.id)}" aria-label="이름">
+          ${moveBtns('move-cat', `data-kind="${kind}" data-id="${esc(c.id)}"`, i, arr.length, c.name)}
           <button class="icon-btn danger" data-action="del-cat" data-kind="${kind}" data-id="${esc(c.id)}" aria-label="${esc(c.name)} 삭제">✕</button>
         </li>`).join('')}
       </ul>
@@ -337,8 +361,9 @@ function renderSettings() {
       <section class="card">
         <div class="card-head"><h2>결제수단</h2><button class="btn sm" data-action="add-method">＋ 추가</button></div>
         <ul class="edit-list">
-          ${d.methods.map((m, i) => `<li>
+          ${d.methods.map((m, i, arr) => `<li data-row="method-${i}">
             <input value="${esc(m)}" data-edit="method" data-i="${i}" aria-label="결제수단">
+            ${moveBtns('move-method', `data-i="${i}"`, i, arr.length, m)}
             <button class="icon-btn danger" data-action="del-method" data-i="${i}" aria-label="${esc(m)} 삭제">✕</button>
           </li>`).join('')}
         </ul>
@@ -761,6 +786,18 @@ document.addEventListener('click', (e) => {
     case 'push-off': run(async () => { await disablePush(); toast('이 기기 알림을 껐어요'); }).finally(render); break;
     case 'theme-mode': prefs.theme = { ...theme(), mode: v }; savePrefs(); applyTheme(); render(); break;
     case 'theme-style': prefs.theme = { ...theme(), style: v }; savePrefs(); applyTheme(); render(); break;
+    case 'move-method': {
+      const i = Number(b.dataset.i), dir = Number(b.dataset.dir);
+      movedRow = { row: `method-${i + dir}`, dir: b.dataset.dir };
+      store.update((x) => { swapAt(x.methods, i, dir); });
+      break;
+    }
+    case 'move-cat': {
+      const { kind, id } = b.dataset, dir = Number(b.dataset.dir);
+      movedRow = { row: `cat-${id}`, dir: b.dataset.dir };
+      store.update((x) => { swapAt(x.categories[kind], x.categories[kind].findIndex((c) => c.id === id), dir); });
+      break;
+    }
     case 'add-method': store.update((x) => x.methods.push('새 결제수단')); break;
     case 'del-method': store.update((x) => x.methods.splice(Number(b.dataset.i), 1)); break;
     case 'add-cat': store.update((x) => x.categories[b.dataset.kind].push(
@@ -934,7 +971,7 @@ function migrateMethods() {
   }
 }
 
-store.subscribe(() => { render(); migrateMethods(); });
+store.subscribe(() => { render(); afterMove(); migrateMethods(); });
 sync.subscribe(() => {
   render();
   migrateMethods();

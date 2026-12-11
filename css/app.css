@@ -322,3 +322,10 @@ main { padding: 16px 16px calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)
 .install-cta .btn.primary { grid-area: b; width: 100%; padding: 12px; font-size: 16px; }
 .install-cta .icon-btn { grid-area: x; }
 @media (min-width: 900px) { .install-cta { grid-template-columns: auto 1fr auto auto; grid-template-areas: "e t b x"; } .install-cta .btn.primary { width: auto; padding: 10px 20px; } }
+
+/* ---- 순서 바꾸기 ---- */
+.move-btns { display: inline-flex; flex: none; }
+.edit-list .icon-btn.move { width: 32px; height: 36px; font-size: 13px; color: var(--muted); }
+.edit-list .icon-btn.move:disabled { opacity: .25; cursor: default; }
+.edit-list li.moved { animation: moved .6s ease-out; border-radius: 12px; }
+@keyframes moved { from { background: var(--accent-soft); } to { background: transparent; } }
