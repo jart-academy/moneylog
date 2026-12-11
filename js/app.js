@@ -33,6 +33,23 @@ const PREFS_KEY = 'moneylog:prefs';
 const prefs = (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch { return {}; } })();
 const savePrefs = () => localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
 
+/* ---------- 테마 (이 기기에만 저장) ---------- */
+const THEME_MODES = [['auto', '자동'], ['light', '밝게'], ['dark', '어둡게']];
+const ACCENTS = [['mint', '민트', '#0f9d7a'], ['blue', '블루', '#1c7ed6'], ['navy', '네이비', '#364fc7'], ['purple', '퍼플', '#7048e8'],
+  ['pink', '핑크', '#d6336c'], ['coral', '코랄', '#f76707'], ['gray', '그레이', '#495057']];
+const theme = () => ({ mode: 'auto', accent: 'mint', ...(prefs.theme || {}) });
+function applyTheme() {
+  const t = theme(), root = document.documentElement;
+  if (t.mode === 'auto') delete root.dataset.mode; else root.dataset.mode = t.mode;
+  if (t.accent === 'mint') delete root.dataset.accent; else root.dataset.accent = t.accent;
+  // 휴대폰 상단 상태바 색도 맞추기
+  requestAnimationFrame(() => {
+    const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { m.content = bg; m.removeAttribute('media'); });
+  });
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme());
+
 const ui = {
   month: thisMonth(),
   filter: { type: 'all', member: 'all', q: '' },
@@ -311,6 +328,14 @@ function renderSettings() {
           ${store.isShared() ? '' : '<button class="btn" data-action="sample">예시 데이터 넣기</button>'}
           ${store.isShared() ? '' : '<button class="btn danger" data-action="reset">전체 초기화</button>'}
         </div>
+      </section>
+
+      <section class="card span2">
+        <div class="card-head"><h2>테마</h2><span class="muted small">이 기기에만 적용돼요</span></div>
+        <div class="theme-row"><span class="muted small">화면 모드</span>
+          <div class="chips">${THEME_MODES.map(([v, l]) => `<button class="chip ${theme().mode === v ? 'on' : ''}" data-action="theme-mode" data-v="${v}">${l}</button>`).join('')}</div></div>
+        <div class="theme-row"><span class="muted small">포인트 색</span>
+          <div class="swatches">${ACCENTS.map(([v, l, c]) => `<button class="swatch ${theme().accent === v ? 'on' : ''}" style="--c:${c}" data-action="theme-accent" data-v="${v}" aria-label="${l}" title="${l}">${theme().accent === v ? '✓' : ''}</button>`).join('')}</div></div>
       </section>
 
       <section class="card span2">
@@ -669,6 +694,8 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'open-chrome': openExternally(); break;
+    case 'theme-mode': prefs.theme = { ...theme(), mode: v }; savePrefs(); applyTheme(); render(); break;
+    case 'theme-accent': prefs.theme = { ...theme(), accent: v }; savePrefs(); applyTheme(); render(); break;
     case 'add-method': store.update((x) => x.methods.push('새 결제수단')); break;
     case 'del-method': store.update((x) => x.methods.splice(Number(b.dataset.i), 1)); break;
     case 'add-cat': store.update((x) => x.categories[b.dataset.kind].push(
@@ -916,4 +943,5 @@ showInAppBanner();
 // 앱 바로가기(manifest shortcuts)로 열었을 때
 if (new URLSearchParams(location.search).get('action') === 'add') setTimeout(() => openSheet(null), 100);
 
+applyTheme();
 render();
