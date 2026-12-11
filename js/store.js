@@ -37,7 +37,7 @@ export function defaultData() {
         { id: 'i-etc', name: '기타수입', icon: '✨' },
       ],
     },
-    methods: ['신용카드', '체크카드', '현금', '계좌이체', '자동이체', '간편결제'],
+    methods: ['체크카드', '현금', '김포페이', '계좌이체', '신용카드', '자동이체', '간편결제'],
     transactions: [],
   };
 }

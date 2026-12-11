@@ -841,9 +841,29 @@ document.addEventListener('keydown', (e) => {
 });
 
 sheet.addEventListener('close', () => { draft = null; });
-store.subscribe(() => render());
+// 결제수단 정리(한 번만): 체크카드·현금·김포페이·계좌이체를 앞쪽에, 김포페이가 없으면 추가
+const PAY_FRONT = ['체크카드', '현금', '김포페이', '계좌이체'];
+function migrateMethods() {
+  const st = sync.state.status, h = sync.state.household;
+  let scope;
+  if (st === 'family') {
+    // 서버에서 받은 가족 기록이 화면에 들어온 뒤에만
+    if (!h || !store.isShared() || JSON.stringify(store.get().methods) !== JSON.stringify(h.methods || [])) return;
+    scope = h.id;
+  } else if (st === 'loading' || store.isShared()) return;
+  else scope = 'personal';
+  const flag = `moneylog:mig:pay1:${scope}`;
+  if (localStorage.getItem(flag)) return;
+  localStorage.setItem(flag, '1');
+  const cur = store.get().methods;
+  const next = [...PAY_FRONT, ...cur.filter((m) => !PAY_FRONT.includes(m))];
+  if (JSON.stringify(next) !== JSON.stringify(cur)) store.update((x) => { x.methods = next; });
+}
+
+store.subscribe(() => { render(); migrateMethods(); });
 sync.subscribe(() => {
   render();
+  migrateMethods();
   // 가족에 들어왔는데 '나는 누구'가 정해지지 않았으면 물어보기
   if (sync.state.status === 'family' && !sync.myMemberId && !sheet.open) openFamilySheet('me');
 });
@@ -871,6 +891,7 @@ if (joinParam) {
   history.replaceState(null, '', location.pathname + '#settings');
 }
 initSync();
+migrateMethods();
 
 /* ---------- 카카오톡 등 앱 안 브라우저 안내 ---------- */
 // 앱 안 브라우저에서는 '앱 설치'와 구글 로그인이 잘 안 돼서, 크롬(또는 기본 브라우저)으로 열도록 안내
