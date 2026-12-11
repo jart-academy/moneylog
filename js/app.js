@@ -1109,7 +1109,13 @@ document.addEventListener('change', (e) => {
       x.methods[i] = val;
       x.transactions.forEach((t) => { if (t.method === old) t.method = val; });
     }
-    if (k === 'cat-name' && val) x.categories[el.dataset.kind].find((c) => c.id === el.dataset.id).name = val;
+    if (k === 'cat-name' && val) {
+      const c = x.categories[el.dataset.kind].find((y) => y.id === el.dataset.id);
+      // 아이콘을 직접 고른 게 아니면(🏷️ 또는 예전 이름에 맞춰 준 아이콘) 새 이름에 맞는 아이콘으로
+      const next = iconFor(val);
+      if (next && (c.icon === '🏷️' || c.icon === iconFor(c.name))) c.icon = next;
+      c.name = val;
+    }
     if (k === 'cat-icon' && val) x.categories[el.dataset.kind].find((c) => c.id === el.dataset.id).icon = val;
   });
 });
@@ -1129,6 +1135,17 @@ const NEW_CATS = [
   { id: 'c-grocery', name: '장보기·식료품', icon: '🥬', budget: 0 },
   { id: 'c-mart', name: '장보기·생활용품', icon: '🛒', budget: 0 },
 ];
+// 카테고리 이름 → 어울리는 아이콘 (앞에 있는 것 먼저)
+const ICON_HINTS = [
+  [/간식|과자|디저트|빵/, '🍪'], [/외식|식당|배달/, '🍽️'], [/카페|커피|음료/, '☕'], [/식료품|채소|반찬/, '🥬'],
+  [/생활용품|장보기|마트/, '🛒'], [/식비|밥|식사/, '🍚'], [/주거|관리비|월세|공과금/, '🏠'], [/통신|휴대폰|인터넷/, '📱'],
+  [/교통|차량|주유|주차/, '🚗'], [/의료|병원|약국|건강/, '💊'], [/교육|학원|육아|학교/, '📚'], [/문화|여가|영화|취미/, '🎬'],
+  [/쇼핑|의류|옷/, '👕'], [/경조사|선물/, '🎁'], [/보험/, '🛡️'], [/반려|강아지|고양이/, '🐶'], [/여행/, '✈️'],
+  [/용돈/, '💵'], [/구독|OTT/i, '📺'], [/미용|헤어|화장품/, '💇'], [/운동|헬스/, '🏋️'], [/저축|적금/, '💰'],
+  [/세금|국세/, '🧾'], [/기타/, '📦'],
+];
+const iconFor = (name) => ICON_HINTS.find(([re]) => re.test(name || ''))?.[1] || '';
+
 const MIGRATIONS = [
   // pay1: 체크카드·현금·김포페이·계좌이체를 앞쪽에
   ['pay1', (x) => { x.methods = [...PAY_FRONT, ...x.methods.filter((m) => !PAY_FRONT.includes(m))]; }],
@@ -1139,6 +1156,14 @@ const MIGRATIONS = [
     if (!add.length) return;
     const at = list.findIndex((c) => c.id === 'c-food' || c.name === '식비');
     list.splice(at < 0 ? 0 : at + 1, 0, ...add);
+  }],
+  // icon1: 이름과 안 맞는 아이콘 정리 (새로 만든 🏷️, '외식'으로 바꾼 ☕)
+  ['icon1', (x) => {
+    for (const c of x.categories.expense) {
+      const hint = iconFor(c.name);
+      if (!hint) continue;
+      if (c.icon === '🏷️' || (c.icon === '☕' && hint === '🍽️')) c.icon = hint;
+    }
   }],
 ];
 function migrateMethods() {
