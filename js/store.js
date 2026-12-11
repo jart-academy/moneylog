@@ -13,7 +13,7 @@ export function defaultData() {
       { id: 'm-mom', name: '엄마', color: '#e64980' },
       { id: 'm-dad', name: '아빠', color: '#228be6' },
       { id: 'm-kid', name: '아이', color: '#f59f00' },
-      { id: 'm-all', name: '함께', color: '#12b886' },
+      { id: 'm-all', name: '공용', color: '#12b886' },
     ],
     categories: {
       expense: [
