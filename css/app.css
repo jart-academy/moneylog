@@ -131,6 +131,9 @@ main { padding: 16px 16px calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)
 /* ---- 홈 ---- */
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (min-width: 900px) { .stats { grid-template-columns: repeat(4, 1fr); gap: 16px; } }
+.stats.one { grid-template-columns: 1fr; }
+.stats.one .stat { flex-direction: row; justify-content: space-between; align-items: baseline; }
+.stats.one .stat strong { font-size: 26px; }
 .stat { display: flex; flex-direction: column; gap: 4px; }
 .stat span { font-size: 13px; color: var(--muted); }
 .stat strong { font-size: 20px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }

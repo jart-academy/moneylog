@@ -55,7 +55,8 @@ function lookup() {
 }
 
 function monthTx(ym) {
-  return store.get().transactions.filter((t) => t.date.startsWith(ym));
+  // 수입은 쓰지 않음: 예전에 적은 수입 내역은 지우지 않고 화면에서만 숨김
+  return store.get().transactions.filter((t) => t.type !== 'income' && t.date.startsWith(ym));
 }
 
 function totals(list) {
@@ -103,7 +104,7 @@ function renderHome() {
       <section class="empty card">
         <div class="empty-emoji">👋</div>
         <h2>첫 내역을 적어볼까요?</h2>
-        <p>오늘 쓴 돈, 들어온 돈을 한 줄씩 적으면<br>이번 달 흐름을 한눈에 보여드려요.</p>
+        <p>오늘 쓴 돈을 한 줄씩 적으면<br>이번 달 흐름을 한눈에 보여드려요.</p>
         <div class="row-btns">
           <button class="btn primary" data-action="add">＋ 내역 추가</button>
           ${store.isShared() ? '' : '<button class="btn" data-action="sample">예시 데이터로 둘러보기</button>'}
@@ -117,15 +118,11 @@ function renderHome() {
   const catRows = [...byCat].sort((a, b) => b[1] - a[1]);
   const maxCat = Math.max(1, ...catRows.map((r) => r[1]));
 
-  // 예산
-  const budgetTotal = d.categories.expense.reduce((s, c) => s + (c.budget || 0), 0);
-  const budgetUse = budgetTotal ? T.expense / budgetTotal : 0;
-
   // 가족별
   const byMember = d.members.map((m) => {
-    let e = 0, i = 0;
-    for (const t of list) if (t.memberId === m.id) t.type === 'expense' ? (e += t.amount) : (i += t.amount);
-    return { m, e, i };
+    let e = 0;
+    for (const t of list) if (t.memberId === m.id) e += t.amount;
+    return { m, e };
   });
 
   const recent = [...list].sort(sortTx).slice(0, 5);
@@ -136,26 +133,17 @@ function renderHome() {
       ${monthSwitcher()}
     </header>
 
-    <section class="stats">
-      <div class="stat card"><span>수입</span><strong class="income">${won(T.income)}</strong></div>
-      <div class="stat card"><span>지출</span><strong class="expense">${won(T.expense)}</strong></div>
-      <div class="stat card"><span>남은 돈</span><strong class="${T.left < 0 ? 'neg' : ''}">${won(T.left)}</strong></div>
-      <div class="stat card"><span>저축률</span><strong>${Math.round(T.rate * 100)}%</strong></div>
+    <section class="stats one">
+      <div class="stat card"><span>이번 달 지출</span><strong class="expense">${won(T.expense)}</strong></div>
     </section>
 
     <div class="grid">
       <section class="card">
-        <div class="card-head"><h2>이번 달 예산</h2><a href="#budget" class="link">자세히</a></div>
-        <div class="meter ${budgetUse > 1 ? 'over' : budgetUse > 0.8 ? 'warn' : ''}"><i style="width:${Math.min(100, budgetUse * 100)}%"></i></div>
-        <p class="muted">${won(T.expense)} / ${won(budgetTotal)} · ${budgetUse > 1 ? `<b class="neg">${won(T.expense - budgetTotal)} 초과</b>` : `${won(budgetTotal - T.expense)} 남음`}</p>
-      </section>
-
-      <section class="card">
         <div class="card-head"><h2>가족별</h2></div>
         <ul class="people">
-          ${byMember.map(({ m, e, i }) => `
+          ${byMember.map(({ m, e }) => `
             <li><span class="dot lg" style="--c:${esc(m.color)}"></span><b>${esc(m.name)}</b>
-              <span class="muted">${i ? `+${won(i)}` : ''}</span><span class="expense">${e ? `-${won(e)}` : '-'}</span></li>`).join('')}
+              <span></span><span class="expense">${e ? `-${won(e)}` : '-'}</span></li>`).join('')}
         </ul>
       </section>
 
@@ -170,8 +158,7 @@ function renderHome() {
       </section>
 
       <section class="card">
-        <div class="card-head"><h2>최근 6개월</h2>
-          <span class="legend"><i class="lg-in"></i>수입 <i class="lg-out"></i>지출</span></div>
+        <div class="card-head"><h2>최근 6개월 지출</h2></div>
         ${trendChart()}
       </section>
 
@@ -185,25 +172,25 @@ function renderHome() {
 function trendChart() {
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(ui.month, i - 5));
   const data = months.map((m) => ({ m, ...totals(monthTx(m)) }));
-  const max = Math.max(1, ...data.flatMap((x) => [x.income, x.expense]));
+  const max = Math.max(1, ...data.map((x) => x.expense));
   const W = 420, H = 210, top = 16, bottom = 28, left = 8, right = 8;
   const band = (W - left - right) / months.length;
-  const bw = Math.min(22, band / 3.2);
+  const bw = Math.min(30, band / 2.2);
   const h = H - top - bottom;
   const y = (v) => top + h - (v / max) * h;
   const bar = (x, v, cls) => {
     const bh = Math.max(v > 0 ? 2 : 0, (v / max) * h);
     return `<rect class="${cls}" x="${x}" y="${top + h - bh}" width="${bw}" height="${bh}" rx="4"><title>${won(v)}</title></rect>`;
   };
-  return `<svg class="trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 6개월 수입과 지출">
+  return `<svg class="trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 6개월 지출">
     <line x1="${left}" x2="${W - right}" y1="${y(0)}" y2="${y(0)}" class="axis"/>
     ${data.map((x, i) => {
       const cx = left + band * i + band / 2;
       const cur = x.m === ui.month;
       return `<g>
-        ${bar(cx - bw - 2, x.income, 'b-in')}${bar(cx + 2, x.expense, 'b-out')}
+        ${bar(cx - bw / 2, x.expense, 'b-out')}
         <text x="${cx}" y="${H - 8}" text-anchor="middle" class="${cur ? 'cur' : ''}">${Number(x.m.slice(5))}월</text>
-        ${x.expense ? `<text x="${cx + 2 + bw / 2}" y="${y(x.expense) - 4}" text-anchor="middle" class="val">${shortWon(x.expense)}</text>` : ''}
+        ${x.expense ? `<text x="${cx}" y="${y(x.expense) - 4}" text-anchor="middle" class="val">${shortWon(x.expense)}</text>` : ''}
       </g>`;
     }).join('')}
   </svg>`;
@@ -216,7 +203,6 @@ function renderList() {
   const f = ui.filter;
   const q = f.q.trim().toLowerCase();
   const list = monthTx(ui.month)
-    .filter((t) => f.type === 'all' || t.type === f.type)
     .filter((t) => f.member === 'all' || t.memberId === f.member)
     .filter((t) => !q || [t.title, t.memo, L.cat(t.categoryId).name, t.method].join(' ').toLowerCase().includes(q))
     .sort(sortTx);
@@ -234,19 +220,16 @@ function renderList() {
     <section class="filters">
       <input type="search" class="search" placeholder="내용, 메모, 카테고리 검색" value="${esc(f.q)}" data-input="q" aria-label="검색">
       <div class="chips">
-        ${[['all', '전체'], ['expense', '지출'], ['income', '수입']].map(([v, l]) =>
-          `<button class="chip ${f.type === v ? 'on' : ''}" data-action="filter-type" data-v="${v}">${l}</button>`).join('')}
-        <span class="sep"></span>
         <button class="chip ${f.member === 'all' ? 'on' : ''}" data-action="filter-member" data-v="all">모두</button>
         ${d.members.map((m) => `<button class="chip ${f.member === m.id ? 'on' : ''}" data-action="filter-member" data-v="${esc(m.id)}"><span class="dot" style="--c:${esc(m.color)}"></span>${esc(m.name)}</button>`).join('')}
       </div>
-      <p class="muted sum-line">${list.length}건 · 수입 <b class="income">${won(T.income)}</b> · 지출 <b class="expense">${won(T.expense)}</b></p>
+      <p class="muted sum-line">${list.length}건 · 지출 <b class="expense">${won(T.expense)}</b></p>
     </section>
 
     ${list.length ? [...groups].map(([date, items]) => {
       const t = totals(items);
       return `<section class="day card">
-        <div class="day-head"><b>${dayLabel(date)}</b><span class="muted">${t.income ? `+${won(t.income)} ` : ''}${t.expense ? `-${won(t.expense)}` : ''}</span></div>
+        <div class="day-head"><b>${dayLabel(date)}</b><span class="muted">${t.expense ? `-${won(t.expense)}` : ''}</span></div>
         <ul class="tx-list">${items.map((x) => txItem(x, L)).join('')}</ul>
       </section>`;
     }).join('') : `<section class="empty card"><p>조건에 맞는 내역이 없어요.</p><button class="btn primary" data-action="add">＋ 내역 추가</button></section>`}`;
@@ -335,7 +318,6 @@ function renderSettings() {
       </section>
 
       ${catEditor('expense', '지출 카테고리')}
-      ${catEditor('income', '수입 카테고리')}
 
       <section class="card span2">
         <div class="card-head"><h2>데이터</h2></div>
@@ -517,11 +499,6 @@ function renderSheet() {
       <div class="sheet-head">
         <h2>${t.id ? '내역 수정' : '새 내역'}</h2>
         <button type="button" class="icon-btn" data-action="close" aria-label="닫기">✕</button>
-      </div>
-
-      <div class="seg" role="tablist">
-        <button type="button" class="${t.type === 'expense' ? 'on expense' : ''}" data-action="set-type" data-v="expense">지출</button>
-        <button type="button" class="${t.type === 'income' ? 'on income' : ''}" data-action="set-type" data-v="income">수입</button>
       </div>
 
       <label class="amount">

@@ -46,8 +46,6 @@ export function sampleTransactions(month) {
   // month: 'YYYY-MM'
   const d = (day) => `${month}-${String(day).padStart(2, '0')}`;
   const rows = [
-    [1, 'income', 'i-salary', '급여', 3800000, 'm-dad', '계좌이체', ''],
-    [1, 'income', 'i-salary', '급여', 2900000, 'm-mom', '계좌이체', ''],
     [2, 'expense', 'c-home', '아파트 관리비', 285000, 'm-all', '계좌이체', '난방비 포함'],
     [3, 'expense', 'c-food', '마트 장보기', 132400, 'm-mom', '체크카드', ''],
     [4, 'expense', 'c-phone', '가족 휴대폰 요금', 98000, 'm-all', '자동이체', ''],
@@ -57,7 +55,6 @@ export function sampleTransactions(month) {
     [8, 'expense', 'c-life', '세제·휴지', 34500, 'm-mom', '간편결제', ''],
     [8, 'expense', 'c-eat', '친구랑 카페', 9800, 'm-kid', '현금', '용돈에서'],
     [9, 'expense', 'c-health', '소아과 진료', 12000, 'm-mom', '체크카드', ''],
-    [9, 'income', 'i-side', '중고거래 판매', 45000, 'm-mom', '간편결제', '유모차'],
     [10, 'expense', 'c-ins', '실비보험', 156000, 'm-all', '자동이체', ''],
     [10, 'expense', 'c-fun', '영화 관람', 42000, 'm-all', '신용카드', ''],
   ];
