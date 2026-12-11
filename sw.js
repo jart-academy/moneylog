@@ -1,6 +1,6 @@
 // 오프라인에서도 열리도록 앱 파일을 저장해 둡니다.
 // 파일을 고친 뒤 배포할 때는 VERSION 숫자를 올려 주세요.
-const VERSION = 'v17';
+const VERSION = 'v18';
 const CACHE = `moneylog-${VERSION}`;
 const ASSETS = [
   './', './index.html', './manifest.webmanifest',
@@ -41,4 +41,30 @@ self.addEventListener('fetch', (e) => {
       })
       .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('./index.html')))
   );
+});
+
+// ---- 푸시 알림: 다른 가족이 새 내역을 적었을 때 (서버: functions/index.js) ----
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { const j = e.data ? e.data.json() : {}; d = j.data || j; } catch { d = { body: e.data ? e.data.text() : '' }; }
+  const title = d.title || '우리집 머니로그';
+  const opts = { body: d.body || '새 내역이 있어요', tag: d.tag || 'moneylog', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: d.url || './' } };
+  e.waitUntil((async () => {
+    // 앱을 보고 있는 중이면 알림 대신 화면 안 안내만
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const visible = wins.filter((c) => c.visibilityState === 'visible');
+    if (visible.length) { visible.forEach((c) => c.postMessage({ type: 'push', title, body: opts.body })); return; }
+    await self.registration.showNotification(title, opts);
+  })());
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || './', self.registration.scope).href;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const w = wins.find((c) => c.url.startsWith(self.registration.scope));
+    if (w) { await w.focus(); return w.navigate(url).catch(() => {}); }
+    return self.clients.openWindow(url);
+  })());
 });

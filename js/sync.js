@@ -5,7 +5,7 @@
 //                                         members, categories, methods, inviteCode, joinCode }
 //   households/{hid}/transactions/{id}  내역 한 건
 //   invites/{코드}                      { hid, createdBy }
-import { firebaseConfig } from './firebase-config.js';
+import { firebaseConfig, vapidKey } from './firebase-config.js';
 import { store } from './store.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
@@ -14,7 +14,7 @@ const EMU = location.hostname === 'localhost' && localStorage.getItem('moneylog:
 const config = EMU ? { apiKey: 'demo', authDomain: 'localhost', projectId: 'demo-moneylog', appId: 'demo' } : firebaseConfig;
 const CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 헷갈리는 0/O, 1/I 제외
 
-let A, U, F, auth, db;
+let A, U, F, auth, db, app;
 let unsubs = [];
 const listeners = new Set();
 
@@ -58,7 +58,7 @@ export async function initSync() {
   if (!config) return;
   try {
     [A, U, F] = await Promise.all(['firebase-app.js', 'firebase-auth.js', 'firebase-firestore.js'].map((f) => import(SDK + f)));
-    const app = A.initializeApp(config);
+    app = A.initializeApp(config);
     auth = U.getAuth(app);
     try {
       // 인터넷이 끊겨도 가족 기록을 보고 적을 수 있게 (다시 연결되면 자동 전송)
@@ -86,7 +86,7 @@ async function onUser(user) {
   try {
     const me = await F.getDoc(F.doc(db, 'users', user.uid));
     const hid = me.exists() ? me.data().householdId : null;
-    if (hid) attach(hid);
+    if (hid) { attach(hid); refreshPush(); }
     else set({ status: 'noFamily', household: null });
   } catch (e) {
     set({ status: 'noFamily', household: null, error: friendly(e) });
@@ -169,7 +169,69 @@ export async function login() {
   }
 }
 
+/* ---------- 푸시 알림 (다른 가족이 새 내역을 적으면) ---------- */
+// 기기마다 한 번 '알림 켜기'를 누르면, 이 기기의 알림 주소(token)를 users/{uid}.pushTokens 에 저장해요.
+// 실제 알림은 서버(functions/index.js)가 보내요.
+const PUSH_FLAG = 'moneylog:push';
+const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let M, messaging;
+
+function deviceKey() {
+  let k = localStorage.getItem('moneylog:device');
+  if (!k) { k = 'd' + Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('moneylog:device', k); }
+  return k;
+}
+
+// off · on · denied · unsupported · ios-install · not-ready
+export function pushStatus() {
+  if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return isIOS && !standalone() ? 'ios-install' : 'unsupported';
+  if (!vapidKey || EMU) return 'not-ready';
+  if (Notification.permission === 'denied') return 'denied';
+  return localStorage.getItem(PUSH_FLAG) === 'on' && Notification.permission === 'granted' ? 'on' : 'off';
+}
+
+async function currentToken() {
+  if (!M) M = await import(SDK + 'firebase-messaging.js');
+  if (!messaging) messaging = M.getMessaging(app);
+  const reg = await navigator.serviceWorker.ready;
+  return M.getToken(messaging, { vapidKey, serviceWorkerRegistration: reg });
+}
+
+async function saveToken(token) {
+  const uid = sync.state.user?.uid;
+  if (!uid || !token) return;
+  await F.setDoc(F.doc(db, 'users', uid), {
+    pushTokens: { [deviceKey()]: { token, ua: navigator.userAgent.slice(0, 160), at: Date.now() } },
+  }, { merge: true });
+}
+
+export async function enablePush() {
+  if (!sync.state.user) throw new Error('먼저 구글 로그인을 해 주세요.');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error(perm === 'denied' ? '알림이 차단됐어요. 크롬 설정 → 사이트 설정 → 알림에서 허용해 주세요.' : '알림을 허용해야 받을 수 있어요.');
+  const token = await currentToken();
+  await saveToken(token);
+  localStorage.setItem(PUSH_FLAG, 'on');
+  set({});
+}
+
+export async function disablePush() {
+  localStorage.removeItem(PUSH_FLAG);
+  const uid = sync.state.user?.uid;
+  try { if (uid) await F.updateDoc(F.doc(db, 'users', uid), { [`pushTokens.${deviceKey()}`]: F.deleteField() }); } catch {}
+  try { if (!M) M = await import(SDK + 'firebase-messaging.js'); if (!messaging) messaging = M.getMessaging(app); await M.deleteToken(messaging); } catch {}
+  set({});
+}
+
+// 알림 주소는 가끔 바뀌어서, 켜 둔 기기는 앱을 열 때마다 최신 주소로 저장
+async function refreshPush() {
+  if (pushStatus() !== 'on') return;
+  try { await saveToken(await currentToken()); } catch {}
+}
+
 export async function logout() {
+  if (localStorage.getItem(PUSH_FLAG) === 'on') await disablePush().catch(() => {});
   detach();
   await U.signOut(auth);
 }

@@ -1,6 +1,6 @@
 import { store, uid, sampleTransactions } from './store.js';
 import { sync, initSync, login, logout, createFamily, joinFamily, mergePersonal, setMyMember, addMeAsMember,
-  renameFamily, renewInvite, removeAccount, leaveFamily, formatCode } from './sync.js';
+  renameFamily, renewInvite, removeAccount, leaveFamily, formatCode, pushStatus, enablePush, disablePush } from './sync.js';
 
 /* ---------- 도우미 ---------- */
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -366,8 +366,29 @@ function renderSettings() {
         ${installCardBody()}
       </section>
 
+      ${pushCard()}
       ${familyCard()}
     </div>`;
+}
+
+// 알림 카드: 가족 연동 중일 때만
+function pushCard() {
+  if (sync.state.status !== 'family') return '';
+  const st = pushStatus();
+  const body = {
+    on: `<p class="muted">✅ 이 기기에서 알림을 받고 있어요. 다른 가족이 새 내역을 적으면 알려 드려요.</p>
+      <div class="row-btns"><button class="btn" data-action="push-off">알림 끄기</button></div>`,
+    off: `<p class="muted">다른 가족이 새 내역을 적으면 이 휴대폰으로 알림을 보내 드려요. 기기마다 한 번씩 켜 주세요.</p>
+      <div class="row-btns"><button class="btn primary" data-action="push-on">🔔 알림 켜기</button></div>`,
+    denied: '<p class="muted">이 기기에서 알림이 차단돼 있어요. 크롬 메뉴(⋮) → 설정 → 사이트 설정 → 알림에서 머니로그를 <b>허용</b>으로 바꾼 뒤 다시 열어 주세요.</p>',
+    'ios-install': '<p class="muted">아이폰은 Safari 공유 버튼 → <b>홈 화면에 추가</b>로 설치한 앱에서 알림을 켤 수 있어요.</p>',
+    unsupported: '<p class="muted">이 브라우저는 알림을 지원하지 않아요. Chrome에서 열어 주세요.</p>',
+    'not-ready': '<p class="muted">알림 기능을 준비하고 있어요. 곧 켤 수 있어요.</p>',
+  }[st];
+  return `<section class="card span2">
+    <div class="card-head"><h2>알림</h2><span class="muted small">이 기기만</span></div>
+    ${body}
+  </section>`;
 }
 
 // 홈 화면 맨 위의 '앱으로 설치하기' 버튼: 앱으로 실행 중이거나(이미 설치), 설치할 수 없거나, 닫았으면 숨김
@@ -736,6 +757,8 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'open-chrome': openExternally(); break;
+    case 'push-on': b.disabled = true; run(async () => { await enablePush(); toast('알림을 켰어요'); }).finally(render); break;
+    case 'push-off': run(async () => { await disablePush(); toast('이 기기 알림을 껐어요'); }).finally(render); break;
     case 'theme-mode': prefs.theme = { ...theme(), mode: v }; savePrefs(); applyTheme(); render(); break;
     case 'theme-style': prefs.theme = { ...theme(), style: v }; savePrefs(); applyTheme(); render(); break;
     case 'add-method': store.update((x) => x.methods.push('새 결제수단')); break;
@@ -904,6 +927,9 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 window.addEventListener('appinstalled', () => { installPrompt = null; toast('머니로그가 설치됐어요. 홈 화면에서 열어 보세요'); render(); });
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data?.type === 'push') toast(`🔔 ${e.data.body}`);
+  });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
     .then((reg) => { document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); }); })
     .catch(() => {});
