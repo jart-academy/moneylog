@@ -353,11 +353,22 @@ function renderSettings() {
 
       <section class="card span2">
         <div class="card-head"><h2>앱 설치</h2></div>
-        ${installPrompt
-          ? `<p class="muted">이 기기에 머니로그를 앱으로 설치할 수 있어요.</p><button class="btn primary" data-action="install">앱 설치하기</button>`
-          : `<p class="muted">안드로이드: 크롬 메뉴(⋮) → <b>홈 화면에 추가</b> 또는 <b>앱 설치</b><br>윈도우: 크롬·엣지 주소창 오른쪽의 <b>설치</b> 아이콘</p>`}
+        ${installCardBody()}
       </section>
     </div>`;
+}
+
+function installCardBody() {
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (standalone) return '<p class="muted">✅ 지금 앱으로 실행 중이에요. 이미 설치되어 있어요.</p>';
+  if (installPrompt) return '<p class="muted">이 기기에 머니로그를 앱으로 설치할 수 있어요.</p><button class="btn primary" data-action="install">앱 설치하기</button>';
+  const ua = navigator.userAgent;
+  if (/Android/i.test(ua) && (inAppBrowser() || !/Chrome\//.test(ua) || /SamsungBrowser|Whale|EdgA|OPR|Firefox/i.test(ua)))
+    return '<p class="muted">앱 설치는 <b>Chrome</b>에서 할 수 있어요.</p><button class="btn primary" data-action="open-chrome">Chrome으로 열기</button>';
+  return `<p class="muted">설치 버튼이 안 보이면:<br>
+    · 이미 설치되어 있을 수 있어요. 홈 화면이나 앱 목록에서 <b>머니로그</b>를 찾아 보세요.<br>
+    · 안드로이드 크롬: 메뉴(⋮) → <b>앱 설치</b> 또는 <b>홈 화면에 추가</b> → <b>설치</b><br>
+    · 윈도우 크롬·엣지: 주소창 오른쪽의 <b>설치</b> 아이콘</p>`;
 }
 
 /* ---------- 가족 연동 ---------- */
@@ -701,6 +712,7 @@ document.addEventListener('click', (e) => {
         store.update((x) => { x.members = x.members.filter((m) => m.id !== b.dataset.id); });
       break;
     }
+    case 'open-chrome': openExternally(); break;
     case 'add-method': store.update((x) => x.methods.push('새 결제수단')); break;
     case 'del-method': store.update((x) => x.methods.splice(Number(b.dataset.i), 1)); break;
     case 'add-cat': store.update((x) => x.categories[b.dataset.kind].push(
@@ -870,6 +882,7 @@ sync.subscribe(() => {
 window.addEventListener('hashchange', () => { render(); view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
 
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; if (route() === 'settings') render(); });
+window.addEventListener('appinstalled', () => { installPrompt = null; toast('머니로그가 설치됐어요. 홈 화면에서 열어 보세요'); if (route() === 'settings') render(); });
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
@@ -904,6 +917,7 @@ function inAppBrowser() {
   if (/\bLine\//i.test(ua)) return '라인';
   if (/DaumApps/i.test(ua)) return '다음 앱';
   if (/; wv\)/.test(ua) && /Android/.test(ua)) return '앱';
+  if (/Whale\//i.test(ua) && /Android/i.test(ua)) return '웨일';
   return null;
 }
 
@@ -917,12 +931,13 @@ function externalUrl() {
 function openExternally() {
   const url = externalUrl();
   const ua = navigator.userAgent;
-  if (/KAKAOTALK/i.test(ua)) {
-    // 카카오톡이 제공하는 '외부 브라우저로 열기'
-    location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(url);
-  } else if (/Android/i.test(ua)) {
+  if (/Android/i.test(ua)) {
+    // 안드로이드: 기본 브라우저(웨일 등)가 아니라 크롬을 지정해서 열기
     const u = new URL(url);
-    location.href = `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(url)};end`;
+    location.href = `intent://${u.host}${u.pathname}${u.search}${u.hash}#Intent;scheme=${u.protocol.replace(':', '')};package=com.android.chrome;end`;
+  } else if (/KAKAOTALK/i.test(ua)) {
+    // 아이폰 카카오톡: '외부 브라우저로 열기'
+    location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(url);
   } else {
     alert('오른쪽 아래(또는 위)의 공유 버튼 → "Safari로 열기"를 눌러 주세요.');
   }
@@ -936,7 +951,7 @@ function showInAppBanner() {
   const bar = document.createElement('div');
   bar.className = 'inapp';
   bar.innerHTML = `
-    <div class="inapp-text"><b>${esc(app)} 안에서 열려 있어요</b><span>앱 설치와 구글 로그인은 ${browser}에서 할 수 있어요.</span></div>
+    <div class="inapp-text"><b>${app === '웨일' ? '웨일 브라우저로 열려 있어요' : esc(app) + ' 안에서 열려 있어요'}</b><span>앱 설치와 구글 로그인은 ${browser}에서 할 수 있어요.</span></div>
     <button class="btn primary sm" data-inapp="open">${browser}으로 열기</button>
     <button class="icon-btn" data-inapp="close" aria-label="닫기">✕</button>`;
   bar.addEventListener('click', (e) => {

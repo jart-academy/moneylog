@@ -98,8 +98,8 @@ main { padding: 16px 16px calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .link { font-size: 13px; color: var(--muted); text-decoration: none; }
 .link:hover { color: var(--text); }
-.grid { display: grid; gap: 12px; margin-top: 12px; }
-@media (min-width: 900px) { .grid { grid-template-columns: 1fr 1fr; gap: 16px; } .span2 { grid-column: span 2; } }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
+@media (min-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } .span2 { grid-column: span 2; } }
 
 .month { display: flex; align-items: center; gap: 2px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
 .month-label { border: 0; background: none; font-weight: 600; padding: 6px 8px; min-width: 104px; }
@@ -195,8 +195,9 @@ main { padding: 16px 16px calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)
 
 /* ---- 설정 ---- */
 .edit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.edit-list li { display: flex; gap: 8px; align-items: center; }
-.edit-list input:not([type=color]) { flex: 1; min-width: 0; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+.edit-list li { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.edit-list .icon-btn { flex: none; }
+.edit-list input:not([type=color]) { flex: 1 1 0; width: 0; min-width: 0; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
 .edit-list .emoji-in { flex: 0 0 52px !important; text-align: center; }
 .edit-list input[type=color] { width: 40px; height: 36px; border: 0; padding: 0; background: none; }
 
