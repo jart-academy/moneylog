@@ -155,13 +155,6 @@ function renderHome() {
   const catRows = [...byCat].sort((a, b) => b[1] - a[1]);
   const maxCat = Math.max(1, ...catRows.map((r) => r[1]));
 
-  // 가족별
-  const byMember = d.members.map((m) => {
-    let e = 0;
-    for (const t of list) if (t.memberId === m.id) e += t.amount;
-    return { m, e };
-  });
-
   const recent = [...list].sort(sortTx).slice(0, 5);
 
   return `
@@ -190,15 +183,6 @@ function renderHome() {
       <section class="card">
         <div class="card-head"><h2>최근 내역</h2><a href="#list" class="link">전체 보기</a></div>
         ${recent.length ? `<ul class="tx-list">${recent.map((t) => txItem(t, L)).join('')}</ul>` : '<p class="muted">이 달에는 아직 내역이 없어요.</p>'}
-      </section>
-
-      <section class="card">
-        <div class="card-head"><h2>가족별</h2></div>
-        <ul class="people">
-          ${byMember.map(({ m, e }) => `
-            <li><span class="dot lg" style="--c:${esc(m.color)}"></span><b>${esc(m.name)}</b>
-              <span></span><span class="expense">${e ? `-${won(e)}` : '-'}</span></li>`).join('')}
-        </ul>
       </section>
     </div>`;
 }
