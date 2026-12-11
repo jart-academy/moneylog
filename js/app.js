@@ -138,15 +138,6 @@ function renderHome() {
 
     <div class="grid">
       <section class="card">
-        <div class="card-head"><h2>가족별</h2></div>
-        <ul class="people">
-          ${byMember.map(({ m, e }) => `
-            <li><span class="dot lg" style="--c:${esc(m.color)}"></span><b>${esc(m.name)}</b>
-              <span></span><span class="expense">${e ? `-${won(e)}` : '-'}</span></li>`).join('')}
-        </ul>
-      </section>
-
-      <section class="card">
         <div class="card-head"><h2>어디에 많이 썼을까</h2></div>
         ${catRows.length ? `<ul class="bars">
           ${catRows.map(([id, v]) => { const c = L.cat(id); return `
@@ -157,13 +148,17 @@ function renderHome() {
       </section>
 
       <section class="card">
-        <div class="card-head"><h2>최근 6개월 지출</h2></div>
-        ${trendChart()}
-      </section>
-
-      <section class="card span2">
         <div class="card-head"><h2>최근 내역</h2><a href="#list" class="link">전체 보기</a></div>
         ${recent.length ? `<ul class="tx-list">${recent.map((t) => txItem(t, L)).join('')}</ul>` : '<p class="muted">이 달에는 아직 내역이 없어요.</p>'}
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>가족별</h2></div>
+        <ul class="people">
+          ${byMember.map(({ m, e }) => `
+            <li><span class="dot lg" style="--c:${esc(m.color)}"></span><b>${esc(m.name)}</b>
+              <span></span><span class="expense">${e ? `-${won(e)}` : '-'}</span></li>`).join('')}
+        </ul>
       </section>
     </div>`;
 }
@@ -232,6 +227,34 @@ function renderList() {
         <ul class="tx-list">${items.map((x) => txItem(x, L)).join('')}</ul>
       </section>`;
     }).join('') : `<section class="empty card"><p>조건에 맞는 내역이 없어요.</p><button class="btn primary" data-action="add">＋ 내역 추가</button></section>`}`;
+}
+
+/* ---------- 통계 ---------- */
+function renderStats() {
+  const months = Array.from({ length: 6 }, (_, i) => shiftMonth(ui.month, i - 5));
+  const rows = months.map((m) => ({ m, e: totals(monthTx(m)).expense }));
+  const withData = rows.filter((r) => r.e);
+  const avg = withData.length ? Math.round(withData.reduce((s, r) => s + r.e, 0) / withData.length) : 0;
+  return `
+    <header class="page-head">
+      <h1>통계</h1>
+      ${monthSwitcher()}
+    </header>
+    <section class="stats one">
+      <div class="stat card"><span>월 평균 지출<br><small class="muted">최근 6개월 중 기록 있는 달</small></span><strong class="expense">${won(avg)}</strong></div>
+    </section>
+    <div class="grid">
+      <section class="card">
+        <div class="card-head"><h2>최근 6개월 지출</h2></div>
+        ${trendChart()}
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>달별 지출</h2></div>
+        <ul class="month-rows">
+          ${[...rows].reverse().map((r) => `<li class="${r.m === ui.month ? 'cur' : ''}"><span>${monthLabel(r.m)}</span><b class="expense">${r.e ? won(r.e) : '-'}</b></li>`).join('')}
+        </ul>
+      </section>
+    </div>`;
 }
 
 /* ---------- 설정 ---------- */
@@ -547,7 +570,7 @@ function exportCsv() {
 }
 
 /* ---------- 화면 그리기 ---------- */
-const routes = { home: renderHome, list: renderList, settings: renderSettings };
+const routes = { home: renderHome, list: renderList, stats: renderStats, settings: renderSettings };
 const route = () => (location.hash.slice(1) in routes ? location.hash.slice(1) : 'home');
 
 function render({ keepFocus = false } = {}) {
