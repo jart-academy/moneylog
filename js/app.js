@@ -316,7 +316,7 @@ function renderSettings() {
       <section class="card">
         <div class="card-head"><h2>가족 구성원</h2><button class="btn sm" data-action="add-member">＋ 추가</button></div>
         <ul class="edit-list">
-          ${d.members.map((m) => `<li>
+          ${d.members.filter((m) => m.name !== '공용').map((m) => `<li>
             <input type="color" value="${esc(m.color)}" data-edit="member-color" data-id="${esc(m.id)}" aria-label="색">
             <input value="${esc(m.name)}" data-edit="member-name" data-id="${esc(m.id)}" aria-label="이름">
             <button class="icon-btn danger" data-action="del-member" data-id="${esc(m.id)}" aria-label="${esc(m.name)} 삭제">✕</button>
@@ -457,7 +457,7 @@ const GSVG = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"
 function openFamilySheet(kind) {
   const d = kind === 'create' ? store.personal() : store.get();
   const taken = new Set(Object.entries(sync.state.household?.links || {}).filter(([u]) => u !== sync.state.user?.uid).map(([, m]) => m));
-  const chips = d.members.map((m) => `<button type="button" class="chip ${sync.myMemberId === m.id ? 'on' : ''}" data-action="fam-pick" data-v="${esc(m.id)}" ${taken.has(m.id) ? 'disabled title="다른 가족이 이미 골랐어요"' : ''}>
+  const chips = d.members.filter((m) => m.name !== '공용').map((m) => `<button type="button" class="chip ${sync.myMemberId === m.id ? 'on' : ''}" data-action="fam-pick" data-v="${esc(m.id)}" ${taken.has(m.id) ? 'disabled title="다른 가족이 이미 골랐어요"' : ''}>
     <span class="dot" style="--c:${esc(m.color)}"></span>${esc(m.name)}</button>`).join('');
   sheet.innerHTML = kind === 'create' ? `
     <div class="form">
@@ -696,7 +696,7 @@ document.addEventListener('click', (e) => {
     case 'add-member': store.update((x) => x.members.push({ id: uid(), name: '새 가족', color: '#7950f2' })); break;
     case 'del-member': {
       const used = d.transactions.some((t) => t.memberId === b.dataset.id);
-      if (d.members.length <= 1) return toast('구성원은 한 명 이상 있어야 해요');
+      if (d.members.filter((m) => m.name !== '공용').length <= 1) return toast('구성원은 한 명 이상 있어야 해요');
       if (confirm(used ? '이 사람이 적은 내역은 "알 수 없음"으로 보여요. 삭제할까요?' : '삭제할까요?'))
         store.update((x) => { x.members = x.members.filter((m) => m.id !== b.dataset.id); });
       break;
