@@ -2,7 +2,14 @@
 // 이 값들은 비밀번호가 아니라 "어느 Firebase 프로젝트인지" 알려주는 주소예요.
 // 실제 보안은 firestore.rules(가족만 읽고 쓰기)가 지켜요.
 // 비워 두면(null) 로그인·가족 연동 없이 이 기기에만 저장돼요.
-export const firebaseConfig = null;
+export const firebaseConfig = {
+  apiKey: 'AIzaSyDoBrFQloyimnt9IVMcT0nP72pYrQqw-uM',
+  authDomain: 'moneylog-c7a87.firebaseapp.com',
+  projectId: 'moneylog-c7a87',
+  storageBucket: 'moneylog-c7a87.firebasestorage.app',
+  messagingSenderId: '396620921291',
+  appId: '1:396620921291:web:5f5474b67f3671edab1e4e',
+};
 /* 예시
 export const firebaseConfig = {
   apiKey: '...',
