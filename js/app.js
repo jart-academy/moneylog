@@ -292,7 +292,14 @@ function renderSettings() {
   return `
     <header class="page-head"><h1>설정</h1></header>
     <div class="grid">
-      ${familyCard()}
+      <section class="card span2">
+        <div class="card-head"><h2>테마</h2><span class="muted small">이 기기에만 적용돼요</span></div>
+        <div class="theme-row"><span class="muted small">화면 모드</span>
+          <div class="chips">${THEME_MODES.map(([v, l]) => `<button class="chip ${theme().mode === v ? 'on' : ''}" data-action="theme-mode" data-v="${v}">${l}</button>`).join('')}</div></div>
+        <div class="theme-row"><span class="muted small">포인트 색</span>
+          <div class="swatches">${ACCENTS.map(([v, l, c]) => `<button class="swatch ${theme().accent === v ? 'on' : ''}" style="--c:${c}" data-action="theme-accent" data-v="${v}" aria-label="${l}" title="${l}">${theme().accent === v ? '✓' : ''}</button>`).join('')}</div></div>
+      </section>
+
       <section class="card">
         <div class="card-head"><h2>가족 구성원</h2><button class="btn sm" data-action="add-member">＋ 추가</button></div>
         <ul class="edit-list">
@@ -330,18 +337,13 @@ function renderSettings() {
         </div>
       </section>
 
-      <section class="card span2">
-        <div class="card-head"><h2>테마</h2><span class="muted small">이 기기에만 적용돼요</span></div>
-        <div class="theme-row"><span class="muted small">화면 모드</span>
-          <div class="chips">${THEME_MODES.map(([v, l]) => `<button class="chip ${theme().mode === v ? 'on' : ''}" data-action="theme-mode" data-v="${v}">${l}</button>`).join('')}</div></div>
-        <div class="theme-row"><span class="muted small">포인트 색</span>
-          <div class="swatches">${ACCENTS.map(([v, l, c]) => `<button class="swatch ${theme().accent === v ? 'on' : ''}" style="--c:${c}" data-action="theme-accent" data-v="${v}" aria-label="${l}" title="${l}">${theme().accent === v ? '✓' : ''}</button>`).join('')}</div></div>
-      </section>
 
       <section class="card span2">
         <div class="card-head"><h2>앱 설치</h2></div>
         ${installCardBody()}
       </section>
+
+      ${familyCard()}
     </div>`;
 }
 
@@ -878,6 +880,15 @@ const joinParam = new URLSearchParams(location.search).get('join');
 if (joinParam) {
   sessionStorage.setItem(JOIN_KEY, joinParam);
   history.replaceState(null, '', location.pathname + '#settings');
+  // 가족 연동 칸이 설정 맨 아래에 있으니, 그곳으로 내려 주기 (로그인 상태를 불러온 뒤 한 번)
+  let scrolled = false;
+  const toFam = () => {
+    if (scrolled || route() !== 'settings' || sync.state.status === 'loading') return;
+    scrolled = true;
+    requestAnimationFrame(() => document.querySelector('.fam')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
+  sync.subscribe(toFam);
+  setTimeout(toFam, 800);
 }
 initSync();
 migrateMethods();
