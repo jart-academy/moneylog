@@ -12,7 +12,7 @@ export const firebaseConfig = {
 };
 // 푸시 알림용 웹 푸시 키(공개 키): Firebase 콘솔 → 프로젝트 설정 → 클라우드 메시징 → 웹 푸시 인증서 → [키 쌍 생성]
 // 비워 두면 설정 화면의 '알림 켜기'가 '준비 중'으로 보여요.
-export const vapidKey = '';
+export const vapidKey = 'BHi2MXinfl6IojwDon1gvEvKbnyKzMhhQ8_EqYWr9kJdkI8ZDBkhkMwHhrEBSQl5Zwt8rvBD-szfpWUjImeL_2I';
 
 /* 예시
 export const firebaseConfig = {
