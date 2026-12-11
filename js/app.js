@@ -838,6 +838,62 @@ if (joinParam) {
 }
 initSync();
 
+/* ---------- 카카오톡 등 앱 안 브라우저 안내 ---------- */
+// 앱 안 브라우저에서는 '앱 설치'와 구글 로그인이 잘 안 돼서, 크롬(또는 기본 브라우저)으로 열도록 안내
+function inAppBrowser() {
+  const ua = navigator.userAgent;
+  if (/KAKAOTALK/i.test(ua)) return '카카오톡';
+  if (/NAVER\(inapp|; NAVER/i.test(ua)) return '네이버 앱';
+  if (/Instagram/i.test(ua)) return '인스타그램';
+  if (/FBAN|FBAV/i.test(ua)) return '페이스북';
+  if (/\bLine\//i.test(ua)) return '라인';
+  if (/DaumApps/i.test(ua)) return '다음 앱';
+  if (/; wv\)/.test(ua) && /Android/.test(ua)) return '앱';
+  return null;
+}
+
+function externalUrl() {
+  const u = new URL(location.href);
+  const code = sessionStorage.getItem(JOIN_KEY);
+  if (code) { u.searchParams.set('join', code); u.hash = ''; }
+  return u.toString();
+}
+
+function openExternally() {
+  const url = externalUrl();
+  const ua = navigator.userAgent;
+  if (/KAKAOTALK/i.test(ua)) {
+    // 카카오톡이 제공하는 '외부 브라우저로 열기'
+    location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(url);
+  } else if (/Android/i.test(ua)) {
+    const u = new URL(url);
+    location.href = `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(url)};end`;
+  } else {
+    alert('오른쪽 아래(또는 위)의 공유 버튼 → "Safari로 열기"를 눌러 주세요.');
+  }
+}
+
+function showInAppBanner() {
+  const app = inAppBrowser();
+  if (!app || sessionStorage.getItem('moneylog:inapp-hide')) return;
+  const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const browser = isIOS && !/KAKAOTALK/i.test(navigator.userAgent) ? 'Safari' : (isIOS ? '기본 브라우저' : 'Chrome');
+  const bar = document.createElement('div');
+  bar.className = 'inapp';
+  bar.innerHTML = `
+    <div class="inapp-text"><b>${esc(app)} 안에서 열려 있어요</b><span>앱 설치와 구글 로그인은 ${browser}에서 할 수 있어요.</span></div>
+    <button class="btn primary sm" data-inapp="open">${browser}으로 열기</button>
+    <button class="icon-btn" data-inapp="close" aria-label="닫기">✕</button>`;
+  bar.addEventListener('click', (e) => {
+    const k = e.target.closest('[data-inapp]')?.dataset.inapp;
+    if (k === 'open') openExternally();
+    if (k === 'close') { sessionStorage.setItem('moneylog:inapp-hide', '1'); bar.remove(); document.body.classList.remove('has-inapp'); }
+  });
+  document.body.prepend(bar);
+  document.body.classList.add('has-inapp');
+}
+showInAppBanner();
+
 // 앱 바로가기(manifest shortcuts)로 열었을 때
 if (new URLSearchParams(location.search).get('action') === 'add') setTimeout(() => openSheet(null), 100);
 

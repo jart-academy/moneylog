@@ -276,3 +276,15 @@ main { padding: 16px 16px calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)
 .accounts li { grid-template-columns: auto auto 1fr auto; }
 .gbtn { gap: 8px; }
 .chip[disabled] { opacity: .4; cursor: not-allowed; }
+
+/* ---- 앱 안 브라우저 안내 ---- */
+.inapp {
+  position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px calc(10px) 16px; padding-top: calc(10px + env(safe-area-inset-top));
+  background: #fff4d6; color: #3d2c00; border-bottom: 1px solid #f3d98b; font-size: 14px;
+}
+.inapp-text { flex: 1; display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.inapp-text span { font-size: 13px; opacity: .8; }
+.inapp .btn { white-space: nowrap; }
+.inapp .icon-btn { color: #7a5c00; width: 32px; height: 32px; }
+@media (prefers-color-scheme: dark) { .inapp { background: #3a3013; color: #ffe8a3; border-color: #5a4a1a; } .inapp .icon-btn { color: #ffe8a3; } }
