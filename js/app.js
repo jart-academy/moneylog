@@ -1165,6 +1165,8 @@ const MIGRATIONS = [
       if (c.icon === '🏷️' || (c.icon === '☕' && hint === '🍽️')) c.icon = hint;
     }
   }],
+  // name1: '간식 음료' → '간식·음료' (다른 카테고리처럼 가운데 점)
+  ['name1', (x) => { for (const c of x.categories.expense) if (c.name === '간식 음료') c.name = '간식·음료'; }],
 ];
 function migrateMethods() {
   const st = sync.state.status, h = sync.state.household;
