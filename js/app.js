@@ -538,6 +538,8 @@ function renderSheet() {
         <legend>누가</legend>
         <div class="chips">
           ${d.members.map((m) => `<button type="button" class="chip ${t.memberId === m.id ? 'on' : ''}" data-action="set-member" data-v="${esc(m.id)}"><span class="dot" style="--c:${esc(m.color)}"></span>${esc(m.name)}</button>`).join('')}
+          ${d.members.some((m) => m.name === '공용') ? '' : '<button type="button" class="chip add" data-action="quick-member" data-v="공용">＋ 공용</button>'}
+          <button type="button" class="chip add" data-action="quick-member" data-v="" aria-label="누가 추가">＋</button>
         </div>
       </fieldset>
 
@@ -545,6 +547,7 @@ function renderSheet() {
         <legend>결제수단</legend>
         <div class="chips">
           ${d.methods.map((m) => `<button type="button" class="chip ${t.method === m ? 'on' : ''}" data-action="set-method" data-v="${esc(m)}">${esc(m)}</button>`).join('')}
+          <button type="button" class="chip add" data-action="quick-method" aria-label="결제수단 추가">＋</button>
         </div>
       </fieldset>
 
@@ -655,6 +658,28 @@ document.addEventListener('click', (e) => {
       renderSheet(); break;
     case 'set-cat': draft.categoryId = v; $$('.cat', sheet).forEach((x) => x.classList.toggle('on', x === b)); $('#f-err').textContent = ''; break;
     case 'set-member': draft.memberId = v; $$('[data-action="set-member"]', sheet).forEach((x) => x.classList.toggle('on', x === b)); break;
+    case 'quick-member': {
+      // 입력 창에서 바로 '누가' 항목 만들기 (가족 연동 중이면 가족 모두에게 생김)
+      const name = (v || prompt('누가 항목 이름 (예: 공용, 할머니)') || '').trim().slice(0, 10);
+      if (!name) break;
+      readSheetFields();
+      const found = d.members.find((m) => m.name === name);
+      const id = found ? found.id : uid();
+      if (!found) store.update((x) => x.members.push({ id, name, color: name === '공용' ? '#12b886' : '#7950f2' }));
+      draft.memberId = id;
+      renderSheet();
+      toast(found ? `'${name}'을(를) 골랐어요` : `'${name}'을(를) 만들었어요`);
+      break;
+    }
+    case 'quick-method': {
+      const name = (prompt('결제수단 이름 (예: 공용카드)') || '').trim().slice(0, 12);
+      if (!name) break;
+      readSheetFields();
+      if (!d.methods.includes(name)) store.update((x) => x.methods.push(name));
+      draft.method = name;
+      renderSheet();
+      break;
+    }
     case 'set-method': draft.method = v; $$('[data-action="set-method"]', sheet).forEach((x) => x.classList.toggle('on', x === b)); break;
     case 'add-amount': {
       const inp = $('#f-amount');

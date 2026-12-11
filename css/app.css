@@ -288,3 +288,5 @@ main { padding: 16px 16px calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)
 .inapp .btn { white-space: nowrap; }
 .inapp .icon-btn { color: #7a5c00; width: 32px; height: 32px; }
 @media (prefers-color-scheme: dark) { .inapp { background: #3a3013; color: #ffe8a3; border-color: #5a4a1a; } .inapp .icon-btn { color: #ffe8a3; } }
+.chip.add { background: none; border: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent); color: var(--muted); }
+.chip.add:hover { color: var(--text); border-color: var(--accent); }
