@@ -1,0 +1,83 @@
+/* 스타일: 세련 (설정 → 테마 → 스타일). 모노톤 + 큰 숫자, 테두리 없이 여백과 그림자로 */
+:root {
+  --bg: #f6f5f2; --card: #ffffff; --text: #111111; --muted: #8a8780;
+  --line: #ecebe6; --chip: #f1f0ec;
+  --shadow: 0 1px 1px rgba(0,0,0,.02), 0 8px 24px rgba(17,17,17,.05);
+}
+:root { --radius: 22px; }
+body { letter-spacing: -.01em; }
+h1 { font-size: 26px; font-weight: 800; letter-spacing: -.04em; }
+h2 { font-size: 15px; font-weight: 700; letter-spacing: -.02em; }
+.card { border: 0; padding: 20px; }
+main { padding-top: 22px; }
+
+/* 이번 달 지출: 진한 카드에 큰 숫자 */
+.stats.one .stat {
+  flex-direction: column; align-items: flex-start; gap: 6px; padding: 24px 22px;
+  background: #141414; color: #fff; box-shadow: 0 14px 30px rgba(0,0,0,.18);
+}
+.stats.one .stat span { color: rgba(255,255,255,.6); font-size: 13px; font-weight: 500; letter-spacing: .02em; }
+.stats.one .stat strong { color: #fff; font-size: 38px; font-weight: 800; letter-spacing: -.045em; }
+.stats.one .stat strong::after { content: ''; display: block; width: 36px; height: 4px; border-radius: 4px; background: var(--accent); margin-top: 12px; }
+
+/* 월 선택: 글자만 */
+.month { background: transparent; border: 0; }
+.month-label { font-size: 15px; }
+
+/* 막대: 얇고 단정하게 */
+.bars { gap: 14px; }
+.bar { height: 6px; background: var(--chip); }
+.bar i { opacity: 1; background: var(--text); }
+.bars li:first-child .bar i { background: var(--accent); }
+.bar-val { font-weight: 600; }
+
+/* 내역 */
+.tx-icon { border-radius: 50%; background: var(--chip); width: 42px; height: 42px; }
+.tx-amt { font-weight: 700; letter-spacing: -.02em; }
+.tx-list li + li .tx { border-top: 1px solid var(--line); border-radius: 0; }
+.people li { padding: 4px 0; }
+.people .expense, .expense { color: var(--text); }
+.people li b { font-weight: 600; }
+
+/* 칩·버튼 */
+.chip { background: transparent; border: 1px solid var(--line); }
+.chip.on { background: var(--text); border-color: var(--text); color: var(--bg); }
+.btn { border-radius: 14px; }
+.btn.primary { background: var(--text); border-color: var(--text); color: var(--bg); }
+.pill { background: transparent; border: 1px solid var(--line); }
+.pill.on { background: transparent; border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+
+/* 하단 메뉴: 떠 있는 캡슐 */
+.nav {
+  left: 14px; right: 14px; bottom: calc(10px + env(safe-area-inset-bottom)); height: 64px; padding-bottom: 0;
+  border: 0; border-radius: 24px; background: rgba(20,20,20,.92); backdrop-filter: blur(16px);
+  box-shadow: 0 12px 30px rgba(0,0,0,.25);
+}
+.nav a { color: rgba(255,255,255,.5); }
+.nav a .ni { filter: grayscale(1) brightness(2); opacity: .55; }
+.nav a.on { color: #fff; }
+.nav a.on .ni { filter: none; opacity: 1; }
+.nav-add { background: var(--accent); width: 46px; height: 46px; transform: none; box-shadow: none; font-size: 24px; }
+main { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+
+/* 입력 창 */
+.sheet { border-radius: 28px 28px 0 0; }
+.form .amount input { font-size: 40px; font-weight: 800; letter-spacing: -.045em; }
+.form .amount { border-bottom-width: 1px; }
+.cat { background: transparent; border: 1px solid var(--line); border-radius: 16px; }
+.cat.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+.install-cta { background: var(--card); }
+.trend .b-out { fill: #d9d7d0; }
+.trend g:last-of-type .b-out { fill: var(--accent); }
+.month-rows li { border-color: var(--line); }
+
+/* 어두운 화면 */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode=light]) .stats.one .stat { background: #000; box-shadow: inset 0 0 0 1px #2a3036; }
+  :root:not([data-mode=light]) .trend .b-out { fill: #3a4047; }
+  :root:not([data-mode=light]) .nav { background: rgba(0,0,0,.9); box-shadow: inset 0 0 0 1px #2a3036; }
+}
+:root[data-mode=dark] .stats.one .stat { background: #000; box-shadow: inset 0 0 0 1px #2a3036; }
+:root[data-mode=dark] .trend .b-out { fill: #3a4047; }
+:root[data-mode=dark] .nav { background: rgba(0,0,0,.9); box-shadow: inset 0 0 0 1px #2a3036; }
+:root[data-mode=dark] .trend g:last-of-type .b-out, :root:not([data-mode=light]) .trend g:last-of-type .b-out { fill: var(--accent); }

@@ -35,13 +35,33 @@ const savePrefs = () => localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
 
 /* ---------- 테마 (이 기기에만 저장) ---------- */
 const THEME_MODES = [['auto', '자동'], ['light', '밝게'], ['dark', '어둡게']];
-const ACCENTS = [['mint', '민트', '#0f9d7a'], ['blue', '블루', '#1c7ed6'], ['navy', '네이비', '#364fc7'], ['purple', '퍼플', '#7048e8'],
-  ['pink', '핑크', '#d6336c'], ['coral', '코랄', '#f76707'], ['gray', '그레이', '#495057']];
-const theme = () => ({ mode: 'auto', accent: 'mint', ...(prefs.theme || {}) });
+// 스타일: 기본 / 세련 / MZ (세련·MZ는 css/style-*.css를 덧입힘)
+const THEME_STYLES = [
+  ['basic', '기본', '깔끔한 민트', 'linear-gradient(135deg,#f4f6f8 0 55%,#0f9d7a 55%)'],
+  ['refined', '세련', '모노톤 미니멀', 'linear-gradient(135deg,#f6f5f2 0 55%,#141414 55%)'],
+  ['mz', 'MZ', '쨍한 파스텔', 'linear-gradient(135deg,#ffe14d 0 34%,#ff9ed1 34% 67%,#9fe0ff 67%)'],
+];
+const theme = () => {
+  const t = { mode: 'auto', style: 'basic', ...(prefs.theme || {}) };
+  if (!THEME_STYLES.some(([v]) => v === t.style)) t.style = 'basic';
+  return t;
+};
 function applyTheme() {
   const t = theme(), root = document.documentElement;
   if (t.mode === 'auto') delete root.dataset.mode; else root.dataset.mode = t.mode;
-  if (t.accent === 'mint') delete root.dataset.accent; else root.dataset.accent = t.accent;
+  delete root.dataset.accent; // 예전 '포인트 색' 설정은 더 이상 쓰지 않음
+  root.dataset.style = t.style;
+  let link = document.getElementById('style-css');
+  if (t.style === 'basic') link?.remove();
+  else {
+    if (!link) { link = document.createElement('link'); link.rel = 'stylesheet'; link.id = 'style-css'; document.head.appendChild(link); }
+    const href = `css/style-${t.style}.css`;
+    if (link.getAttribute('href') !== href) { link.setAttribute('href', href); link.addEventListener('load', () => applyThemeColor(), { once: true }); }
+  }
+  applyThemeColor();
+}
+function applyThemeColor() {
+  const root = document.documentElement;
   // 휴대폰 상단 상태바 색도 맞추기
   requestAnimationFrame(() => {
     const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
@@ -296,10 +316,11 @@ function renderSettings() {
     <div class="grid">
       <section class="card span2">
         <div class="card-head"><h2>테마</h2><span class="muted small">이 기기에만 적용돼요</span></div>
-        <div class="theme-row"><span class="muted small">화면 모드</span>
+        <div class="theme-row"><span class="muted small">스타일</span>
+          <div class="style-picks">${THEME_STYLES.map(([v, l, sub, bg]) => `<button class="style-pick ${theme().style === v ? 'on' : ''}" data-action="theme-style" data-v="${v}" aria-pressed="${theme().style === v}">
+            <span class="style-prev" style="background:${bg}"></span><b>${l}</b><span class="muted small">${sub}</span></button>`).join('')}</div></div>
+        <div class="theme-row" data-mode-row><span class="muted small">화면 모드</span>
           <div class="chips">${THEME_MODES.map(([v, l]) => `<button class="chip ${theme().mode === v ? 'on' : ''}" data-action="theme-mode" data-v="${v}">${l}</button>`).join('')}</div></div>
-        <div class="theme-row"><span class="muted small">포인트 색</span>
-          <div class="swatches">${ACCENTS.map(([v, l, c]) => `<button class="swatch ${theme().accent === v ? 'on' : ''}" style="--c:${c}" data-action="theme-accent" data-v="${v}" aria-label="${l}" title="${l}">${theme().accent === v ? '✓' : ''}</button>`).join('')}</div></div>
       </section>
 
       <section class="card">
@@ -716,7 +737,7 @@ document.addEventListener('click', (e) => {
     }
     case 'open-chrome': openExternally(); break;
     case 'theme-mode': prefs.theme = { ...theme(), mode: v }; savePrefs(); applyTheme(); render(); break;
-    case 'theme-accent': prefs.theme = { ...theme(), accent: v }; savePrefs(); applyTheme(); render(); break;
+    case 'theme-style': prefs.theme = { ...theme(), style: v }; savePrefs(); applyTheme(); render(); break;
     case 'add-method': store.update((x) => x.methods.push('새 결제수단')); break;
     case 'del-method': store.update((x) => x.methods.splice(Number(b.dataset.i), 1)); break;
     case 'add-cat': store.update((x) => x.categories[b.dataset.kind].push(

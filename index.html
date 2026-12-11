@@ -15,7 +15,7 @@
     // 저장해 둔 테마를 화면이 그려지기 전에 적용 (깜빡임 방지)
     try { var t = (JSON.parse(localStorage.getItem('moneylog:prefs')) || {}).theme || {};
       if (t.mode && t.mode !== 'auto') document.documentElement.dataset.mode = t.mode;
-      if (t.accent && t.accent !== 'mint') document.documentElement.dataset.accent = t.accent; } catch (e) {}
+      if (t.style === 'refined' || t.style === 'mz') document.write('<link rel="stylesheet" id="style-css" href="css/style-' + t.style + '.css">'); } catch (e) {}
   </script>
 </head>
 <body>

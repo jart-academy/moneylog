@@ -1,10 +1,10 @@
 // 오프라인에서도 열리도록 앱 파일을 저장해 둡니다.
 // 파일을 고친 뒤 배포할 때는 VERSION 숫자를 올려 주세요.
-const VERSION = 'v16';
+const VERSION = 'v17';
 const CACHE = `moneylog-${VERSION}`;
 const ASSETS = [
   './', './index.html', './manifest.webmanifest',
-  './css/app.css', './js/app.js', './js/store.js', './js/sync.js', './js/firebase-config.js',
+  './css/app.css', './css/style-refined.css', './css/style-mz.css', './js/app.js', './js/store.js', './js/sync.js', './js/firebase-config.js',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
 
