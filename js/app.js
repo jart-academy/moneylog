@@ -36,7 +36,6 @@ const savePrefs = () => localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
 const ui = {
   month: thisMonth(),
   filter: { type: 'all', member: 'all', q: '' },
-  budgetEdit: false,
 };
 
 const view = $('#view');
@@ -235,48 +234,6 @@ function renderList() {
     }).join('') : `<section class="empty card"><p>조건에 맞는 내역이 없어요.</p><button class="btn primary" data-action="add">＋ 내역 추가</button></section>`}`;
 }
 
-/* ---------- 예산 ---------- */
-function renderBudget() {
-  const d = store.get();
-  const list = monthTx(ui.month).filter((t) => t.type === 'expense');
-  const spent = new Map();
-  for (const t of list) spent.set(t.categoryId, (spent.get(t.categoryId) || 0) + t.amount);
-  const total = d.categories.expense.reduce((s, c) => s + (c.budget || 0), 0);
-  const used = list.reduce((s, t) => s + t.amount, 0);
-  const edit = ui.budgetEdit;
-
-  return `
-    <header class="page-head">
-      <h1>예산</h1>
-      ${monthSwitcher()}
-    </header>
-
-    <section class="card budget-total">
-      <div class="card-head"><h2>전체 예산</h2>
-        <button class="btn sm ${edit ? 'primary' : ''}" data-action="budget-edit">${edit ? '완료' : '예산 편집'}</button></div>
-      <strong class="big">${won(used)} <span class="muted">/ ${won(total)}</span></strong>
-      <div class="meter ${used > total ? 'over' : used > total * 0.8 ? 'warn' : ''}"><i style="width:${total ? Math.min(100, (used / total) * 100) : 0}%"></i></div>
-      <p class="muted">${used > total ? `<b class="neg">${won(used - total)} 초과했어요</b>` : `${won(total - used)} 더 쓸 수 있어요`}</p>
-    </section>
-
-    <section class="card">
-      <ul class="budget-list">
-        ${d.categories.expense.map((c) => {
-          const s = spent.get(c.id) || 0, b = c.budget || 0, r = b ? s / b : (s ? 1.01 : 0);
-          return `<li>
-            <div class="b-top"><span>${esc(c.icon)} ${esc(c.name)}</span>
-              ${edit
-                ? `<label class="b-input"><input inputmode="numeric" value="${b ? b.toLocaleString('ko-KR') : ''}" placeholder="0" data-budget="${esc(c.id)}" aria-label="${esc(c.name)} 예산">원</label>`
-                : `<span class="muted">${won(s)} / ${won(b)}</span>`}
-            </div>
-            <div class="meter ${r > 1 ? 'over' : r > 0.8 ? 'warn' : ''}"><i style="width:${Math.min(100, r * 100)}%"></i></div>
-            ${!edit ? `<div class="b-foot muted">${b ? (s > b ? `<b class="neg">${won(s - b)} 초과</b>` : `${won(b - s)} 남음 · ${Math.round(r * 100)}%`) : '예산 없음'}</div>` : ''}
-          </li>`;
-        }).join('')}
-      </ul>
-    </section>`;
-}
-
 /* ---------- 설정 ---------- */
 function renderSettings() {
   const d = store.get();
@@ -457,7 +414,7 @@ function openFamilySheet(kind) {
       <div class="sheet-head"><h2>우리 가족 만들기</h2><button type="button" class="icon-btn" data-action="close" aria-label="닫기">✕</button></div>
       <label>가족 이름<input id="fam-name" value="우리 가족" maxlength="20"></label>
       <fieldset><legend>나는 누구인가요?</legend><div class="chips">${chips}</div></fieldset>
-      <p class="muted small">지금 이 기기의 기록(내역 ${d.transactions.length}건, 카테고리, 예산)이 가족 가계부로 옮겨져요.</p>
+      <p class="muted small">지금 이 기기의 기록(내역 ${d.transactions.length}건, 카테고리)이 가족 가계부로 옮겨져요.</p>
       <p class="form-err" id="f-err" role="alert"></p>
       <div class="sheet-foot"><button type="button" class="btn primary grow" data-action="fam-create-go">만들기</button></div>
     </div>` : `
@@ -590,7 +547,7 @@ function exportCsv() {
 }
 
 /* ---------- 화면 그리기 ---------- */
-const routes = { home: renderHome, list: renderList, budget: renderBudget, settings: renderSettings };
+const routes = { home: renderHome, list: renderList, settings: renderSettings };
 const route = () => (location.hash.slice(1) in routes ? location.hash.slice(1) : 'home');
 
 function render({ keepFocus = false } = {}) {
@@ -637,7 +594,6 @@ document.addEventListener('click', (e) => {
     case 'month-today': ui.month = thisMonth(); render(); break;
     case 'filter-type': ui.filter.type = v; render(); break;
     case 'filter-member': ui.filter.member = v; render(); break;
-    case 'budget-edit': ui.budgetEdit = !ui.budgetEdit; render(); break;
 
     // 입력 시트
     case 'set-type':
@@ -785,19 +741,12 @@ document.addEventListener('input', (e) => {
     $('#f-err').textContent = '';
   } else if (el.dataset.input === 'q') {
     ui.filter.q = el.value; render({ keepFocus: true });
-  } else if (el.dataset.budget) {
-    const n = parseAmount(el.value);
-    el.value = n ? n.toLocaleString('ko-KR') : '';
   }
 });
 
 // 설정 편집은 입력을 마쳤을 때(change) 저장
 document.addEventListener('change', (e) => {
   const el = e.target, k = el.dataset.edit;
-  if (el.dataset.budget) {
-    store.update((x) => { const c = x.categories.expense.find((c) => c.id === el.dataset.budget); if (c) c.budget = parseAmount(el.value); });
-    return;
-  }
   if (el.dataset.input === 'import' && el.files[0]) {
     el.files[0].text().then((txt) => {
       try {
