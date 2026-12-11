@@ -33,8 +33,33 @@ export const sync = {
 
 function set(patch) {
   Object.assign(sync.state, patch);
+  // 가족 가계부가 아니라고 확인되면, 미리 열어 둔 가족 기록을 닫음
+  if (!['loading', 'family'].includes(sync.state.status)) {
+    dropEarly();
+    try { localStorage.removeItem(LAST_HID); } catch {}
+  }
   listeners.forEach((fn) => fn(sync.state));
 }
+
+/* ---------- 앱을 열자마자 지난번 가족 기록 보여주기 ----------
+   로그인 확인(몇 초)을 기다리는 동안 빈 화면이 보이지 않게, 이 기기에 저장해 둔
+   가족 기록을 먼저 보여줌. 그 사이에 적은 내용은 모아 두었다가 연결되면 보냄. */
+const LAST_HID = 'moneylog:lastHid';
+let early = null; // { hid, queue }
+function preattach() {
+  try {
+    const hid = localStorage.getItem(LAST_HID);
+    if (!config || !hid || !localStorage.getItem(`moneylog:family:${hid}`)) return;
+    early = { hid, queue: [] };
+    store.attachShared(`moneylog:family:${hid}`, (changes) => early?.queue.push(changes));
+  } catch { early = null; }
+}
+function dropEarly() {
+  if (!early) return;
+  early = null;
+  if (store.isShared()) store.detachShared();
+}
+preattach();
 
 const clean = (o) => JSON.parse(JSON.stringify(o)); // undefined 제거
 export const formatCode = (c) => (c ? `${c.slice(0, 4)}-${c.slice(4)}` : '');
@@ -98,7 +123,12 @@ function attach(hid) {
   detach();
   const uid = sync.state.user.uid;
   let hh = null, txs = null;
+  const queued = early?.hid === hid ? early.queue : [];
+  if (early && early.hid !== hid) store.detachShared();
+  early = null;
+  try { localStorage.setItem(LAST_HID, hid); } catch {}
   store.attachShared(`moneylog:family:${hid}`, (changes) => push(hid, changes));
+  queued.forEach((c) => push(hid, c).catch(() => {}));
 
   const compose = () => {
     if (!hh || !txs) return;
@@ -127,7 +157,7 @@ function attach(hid) {
 function detach() {
   unsubs.forEach((u) => u());
   unsubs = [];
-  if (store.isShared()) store.detachShared();
+  if (store.isShared() && !early) store.detachShared();
 }
 
 async function kicked() {

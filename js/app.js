@@ -136,6 +136,11 @@ function renderHome() {
   const list = monthTx(ui.month);
   const T = totals(list);
 
+  if (d.transactions.length === 0 && sync.state.status === 'loading') {
+    return `
+      <header class="page-head"><h1>우리집 머니로그</h1>${syncPill()}</header>
+      <section class="empty card"><p>가계부를 불러오는 중이에요…</p></section>`;
+  }
   if (d.transactions.length === 0) {
     return `
       <header class="page-head"><h1>우리집 머니로그</h1>${syncPill()}</header>
@@ -795,7 +800,7 @@ const backupRemindOn = () => prefs.backupRemind !== false;
 
 function backupDue() {
   const d = store.get();
-  if (!backupRemindOn() || d.transactions.length === 0) return false;
+  if (!backupRemindOn() || d.transactions.length === 0 || sync.state.status === 'loading') return false;
   if (prefs.backupSnooze && Date.now() < prefs.backupSnooze) return false;
   const b = lastBackup();
   if (b) return daysSince(b.at) >= BACKUP_DAYS;
