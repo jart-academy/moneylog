@@ -852,7 +852,16 @@ window.addEventListener('hashchange', () => { render(); view.focus({ preventScro
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; if (route() === 'settings') render(); });
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+    .then((reg) => { document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); }); })
+    .catch(() => {});
+  // 새 버전이 설치되면 한 번 새로고침해서 바로 반영 (입력 중일 때는 다음에)
+  let hadController = !!navigator.serviceWorker.controller, reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) { hadController = true; return; }
+    if (reloaded || document.getElementById('sheet')?.open) return;
+    reloaded = true; location.reload();
+  });
 }
 
 // 초대 링크(?join=코드)로 열었을 때: 코드를 기억해 두었다가 로그인 후 참여 화면에 채워 줌
