@@ -1168,7 +1168,19 @@ const MIGRATIONS = [
   // name1: '간식 음료' → '간식·음료' (다른 카테고리처럼 가운데 점)
   ['name1', (x) => { for (const c of x.categories.expense) if (c.name === '간식 음료') c.name = '간식·음료'; }],
   // icon2: 배달은 외식(🍽️)과 구분해서 🛵
-  ['icon2', (x) => { for (const c of x.categories.expense) if (/배달/.test(c.name) && !/외식/.test(c.name) && ['🍽️', '🏷️'].includes(c.icon)) c.icon = '🛵'; }],
+  ['icon2', (x) => { for (const c of x.categories.expense) if (/배달/.test(c.name) && !/외식/.test(c.name) && ['🍽️', '🏷️'].includes(c.icon)) c.icon = '🛵'; }],  // cat2: 기타 없애기(내역은 미분류로 남음) · 간식·음료 → 음료·카페 · 배달 앞에 간식
+  ['cat2', (x) => {
+    const list = x.categories.expense;
+    const etc = list.findIndex((c) => c.name === '기타');
+    if (etc >= 0) list.splice(etc, 1);
+    for (const c of list) if (/^간식[ ·]음료$/.test(c.name)) { c.name = '음료·카페'; if (['🍪', '🏷️'].includes(c.icon)) c.icon = '☕'; }
+    if (!list.some((c) => c.name === '간식')) {
+      const delivery = list.findIndex((c) => /배달/.test(c.name));
+      const dining = list.findIndex((c) => /외식/.test(c.name));
+      const at = delivery >= 0 ? delivery : dining >= 0 ? dining + 1 : list.length;
+      list.splice(at, 0, { id: 'c-snack', name: '간식', icon: '🍪', budget: 0 });
+    }
+  }],
 ];
 function migrateMethods() {
   const st = sync.state.status, h = sync.state.household;
