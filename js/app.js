@@ -604,9 +604,9 @@ function pushCard() {
   if (sync.state.status !== 'family') return '';
   const st = pushStatus();
   const body = {
-    on: `<p class="muted">✅ 이 기기에서 알림을 받고 있어요. 다른 가족이 새 내역을 적으면 알려 드려요.</p>
+    on: `<p class="muted">✅ 이 기기에서 알림을 받고 있어요. 가족 누구든 새 내역을 적으면 알려 드려요.</p>
       <div class="row-btns"><button class="btn" data-action="push-off">알림 끄기</button></div>`,
-    off: `<p class="muted">다른 가족이 새 내역을 적으면 이 휴대폰으로 알림을 보내 드려요. 기기마다 한 번씩 켜 주세요.</p>
+    off: `<p class="muted">가족 누구든 새 내역을 적으면 이 휴대폰으로 알림을 보내 드려요. 기기마다 한 번씩 켜 주세요.</p>
       <div class="row-btns"><button class="btn primary" data-action="push-on">🔔 알림 켜기</button></div>`,
     denied: '<p class="muted">이 기기에서 알림이 차단돼 있어요. 크롬 메뉴(⋮) → 설정 → 사이트 설정 → 알림에서 머니로그를 <b>허용</b>으로 바꾼 뒤 다시 열어 주세요.</p>',
     'ios-install': '<p class="muted">아이폰은 Safari 공유 버튼 → <b>홈 화면에 추가</b>로 설치한 앱에서 알림을 켤 수 있어요.</p>',

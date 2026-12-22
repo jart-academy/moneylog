@@ -1,6 +1,5 @@
 // 우리집 머니로그 · 서버 기능
-// 1) 푸시 알림: 가족 중 누군가 새 내역을 적으면, 적은 사람을 뺀 나머지 가족의 휴대폰으로 알림을 보냅니다.
-//    (결제 알림으로 자동 기록된 내역은 가족 모두에게)
+// 1) 푸시 알림: 가족 중 누군가 새 내역을 적으면, 적은 사람을 포함한 가족 모두의 휴대폰으로 알림을 보냅니다.
 // 2) 결제 알림 자동 등록: 아래 ingest 참고
 // 알림을 받을 기기는 앱의 설정 → 알림에서 '알림 켜기'를 누른 기기예요
 // (users/{uid}.pushTokens = { 기기키: { token, ua, at } } 에 저장).
@@ -37,13 +36,12 @@ exports.notifyNewTransaction = onDocumentCreated('households/{hid}/transactions/
   const author = hh.profiles?.[tx.by]?.nick || memberName(hh.links?.[tx.by]) || hh.profiles?.[tx.by]?.name || '가족';
   const what = tx.title || cat?.name || '지출';
 
-  // 결제 알림으로 자동 기록된 내역은 가족 모두(본인 포함)에게, 직접 적은 내역은 적은 사람을 빼고
+  // 새 내역은 적은 사람을 포함해 가족 모두에게 알림
   const title = tx.auto ? '💳 결제가 자동으로 기록됐어요' : `${author}${ga(author)} 새 내역을 적었어요`;
   const body = `${cat?.icon ? cat.icon + ' ' : '❔ '}${what} · ${won(tx.amount)}${tx.auto ? ` · ${author} 휴대폰` : ''}`;
 
   const targets = [];
   for (const uid of hh.memberUids || []) {
-    if (uid === tx.by && !tx.auto) continue;
     const u = await db.doc(`users/${uid}`).get();
     for (const [key, v] of Object.entries(u.get('pushTokens') || {})) if (v?.token) targets.push({ uid, key, token: v.token });
   }
