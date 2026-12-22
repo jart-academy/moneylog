@@ -1,6 +1,6 @@
 import { store, uid, sampleTransactions } from './store.js';
-import { sync, initSync, login, logout, createFamily, joinFamily, mergePersonal, setMyMember, addMeAsMember, markBackup,
-  ingestUrl, createIngestKey, removeIngestKey, learnMerchant, removeUnparsed,
+import { sync, initSync, login, logout, createFamily, joinFamily, mergePersonal, markBackup,
+  ingestUrl, createIngestKey, removeIngestKey, learnMerchant, removeUnparsed, familyName, setMyName,
   renameFamily, renewInvite, removeAccount, leaveFamily, formatCode, pushStatus, enablePush, disablePush } from './sync.js';
 
 /* ---------- 도우미 ---------- */
@@ -461,17 +461,6 @@ function renderSettings() {
       </section>
 
       <section class="card">
-        <div class="card-head"><h2>가족 구성원</h2><button class="btn sm" data-action="add-member">＋ 추가</button></div>
-        <ul class="edit-list">
-          ${d.members.filter((m) => m.name !== '공용').map((m) => `<li>
-            <input type="color" value="${esc(m.color)}" data-edit="member-color" data-id="${esc(m.id)}" aria-label="색">
-            <input value="${esc(m.name)}" data-edit="member-name" data-id="${esc(m.id)}" aria-label="이름">
-            <button class="icon-btn danger" data-action="del-member" data-id="${esc(m.id)}" aria-label="${esc(m.name)} 삭제">✕</button>
-          </li>`).join('')}
-        </ul>
-      </section>
-
-      <section class="card">
         <div class="card-head"><h2>결제수단</h2><button class="btn sm" data-action="add-method">＋ 추가</button></div>
         <ul class="edit-list">
           ${d.methods.map((m, i, arr) => `<li data-row="method-${i}">
@@ -719,14 +708,12 @@ function familyCard() {
 
   // 가족 연동 중
   const h = s.household, d = store.get();
-  const memberName = (id) => d.members.find((m) => m.id === id)?.name;
   const accounts = (h.memberUids || []).map((u) => {
     const p = h.profiles?.[u] || {};
-    const mid = h.links?.[u];
     const mine = u === s.user.uid;
-    return `<li><span class="dot lg" style="--c:${esc(d.members.find((m) => m.id === mid)?.color || '#adb5bd')}"></span>
-      <b>${esc(memberName(mid) || '미지정')}</b><span class="muted small ell">${esc(p.email || p.name || '')}</span>
-      ${mine ? '<button class="btn sm" data-action="fam-me">나는 누구?</button>'
+    return `<li><span class="dot lg" style="--c:${mine ? 'var(--accent)' : '#adb5bd'}"></span>
+      <b>${esc(familyName(u))}${mine ? ' <span class="muted small">(나)</span>' : ''}</b><span class="muted small ell">${esc(p.email || p.name || '')}</span>
+      ${mine ? '<button class="btn sm" data-action="fam-me">이름 ✎</button>'
         : sync.isOwner ? `<button class="icon-btn danger" data-action="fam-remove" data-uid="${esc(u)}" aria-label="내보내기">✕</button>` : ''}</li>`;
   }).join('');
   const localCount = store.personal().transactions.length;
@@ -756,26 +743,21 @@ function familyCard() {
 const GSVG = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 
 function openFamilySheet(kind) {
-  const d = kind === 'create' ? store.personal() : store.get();
-  const taken = new Set(Object.entries(sync.state.household?.links || {}).filter(([u]) => u !== sync.state.user?.uid).map(([, m]) => m));
-  const chips = d.members.filter((m) => m.name !== '공용').map((m) => `<button type="button" class="chip ${sync.myMemberId === m.id ? 'on' : ''}" data-action="fam-pick" data-v="${esc(m.id)}" ${taken.has(m.id) ? 'disabled title="다른 가족이 이미 골랐어요"' : ''}>
-    <span class="dot" style="--c:${esc(m.color)}"></span>${esc(m.name)}</button>`).join('');
+  const d = store.personal();
   sheet.innerHTML = kind === 'create' ? `
     <div class="form">
       <div class="sheet-head"><h2>우리 가족 만들기</h2><button type="button" class="icon-btn" data-action="close" aria-label="닫기">✕</button></div>
       <label>가족 이름<input id="fam-name" value="우리 가족" maxlength="20"></label>
-      <fieldset><legend>나는 누구인가요?</legend><div class="chips">${chips}</div></fieldset>
       <p class="muted small">지금 이 기기의 기록(내역 ${d.transactions.length}건, 카테고리)이 가족 가계부로 옮겨져요.</p>
       <p class="form-err" id="f-err" role="alert"></p>
       <div class="sheet-foot"><button type="button" class="btn primary grow" data-action="fam-create-go">만들기</button></div>
     </div>` : `
     <div class="form">
-      <div class="sheet-head"><h2>나는 누구인가요?</h2><button type="button" class="icon-btn" data-action="close" aria-label="닫기">✕</button></div>
-      <p class="muted small">고르면 새 내역의 '누가'에 자동으로 선택돼요.</p>
-      <div class="chips">${chips}</div>
-      <label>목록에 없으면 이름을 적어 주세요<input id="me-new" placeholder="예: 할머니" maxlength="10"></label>
+      <div class="sheet-head"><h2>가족에게 보일 내 이름</h2><button type="button" class="icon-btn" data-action="close" aria-label="닫기">✕</button></div>
+      <p class="muted small">가족 알림에 이 이름으로 보여요. 예: 아빠가 새 내역을 적었어요</p>
+      <label>이름<input id="me-new" value="${esc(familyName(sync.state.user?.uid))}" placeholder="예: 아빠" maxlength="10"></label>
       <p class="form-err" id="f-err" role="alert"></p>
-      <div class="sheet-foot"><button type="button" class="btn primary grow" data-action="fam-me-go">확인</button></div>
+      <div class="sheet-foot"><button type="button" class="btn primary grow" data-action="fam-me-go">저장</button></div>
     </div>`;
   sheet.showModal();
 }
@@ -924,8 +906,8 @@ function backupInfo() {
 function saveBackup() {
   const d = store.get();
   download(`머니로그_백업_${todayStr()}.json`, JSON.stringify(d, null, 2), 'application/json');
-  const me = d.members.find((m) => m.id === sync.myMemberId);
-  const info = { at: Date.now(), by: `${me ? me.name + ' ' : ''}${isMobile() ? '휴대폰' : 'PC'}`, count: d.transactions.length };
+  const me = store.isShared() ? familyName(sync.state.user?.uid) : '';
+  const info = { at: Date.now(), by: `${me ? me + ' ' : ''}${isMobile() ? '휴대폰' : 'PC'}`, count: d.transactions.length };
   prefs.lastBackup = info; delete prefs.backupSnooze; savePrefs();
   if (store.isShared()) markBackup(info).catch(() => {});
   render();
@@ -1052,14 +1034,6 @@ document.addEventListener('click', (e) => {
       break;
 
     // 설정
-    case 'add-member': store.update((x) => x.members.push({ id: uid(), name: '새 가족', color: '#7950f2' })); break;
-    case 'del-member': {
-      const used = d.transactions.some((t) => t.memberId === b.dataset.id);
-      if (d.members.filter((m) => m.name !== '공용').length <= 1) return toast('구성원은 한 명 이상 있어야 해요');
-      if (confirm(used ? '이 사람이 적은 내역은 "알 수 없음"으로 보여요. 삭제할까요?' : '삭제할까요?'))
-        store.update((x) => { x.members = x.members.filter((m) => m.id !== b.dataset.id); });
-      break;
-    }
     case 'open-chrome': openExternally(); break;
     case 'push-on': b.disabled = true; run(async () => { await enablePush(); toast('알림을 켰어요'); }).finally(render); break;
     case 'push-off': run(async () => { await disablePush(); toast('이 기기 알림을 껐어요'); }).finally(render); break;
@@ -1112,19 +1086,15 @@ document.addEventListener('click', (e) => {
     }
     case 'fam-create-go': {
       const name = $('#fam-name').value.trim() || '우리 가족';
-      const memberId = sheet.querySelector('[data-action="fam-pick"].on')?.dataset.v;
-      if (!memberId) { $('#f-err').textContent = '나는 누구인지 골라 주세요.'; return; }
       sheet.close();
-      run(async () => { await createFamily({ name, memberId }); toast('가족 가계부를 만들었어요. 초대 코드를 가족에게 보내 주세요'); });
+      run(async () => { await createFamily({ name }); toast('가족 가계부를 만들었어요. 초대 코드를 가족에게 보내 주세요'); });
       break;
     }
-    case 'fam-pick': $$('[data-action="fam-pick"]', sheet).forEach((x) => x.classList.toggle('on', x === b)); $('#f-err').textContent = ''; break;
     case 'fam-me-go': {
-      const picked = sheet.querySelector('[data-action="fam-pick"].on')?.dataset.v;
-      const newName = $('#me-new')?.value.trim();
-      if (!picked && !newName) { $('#f-err').textContent = '고르거나 이름을 적어 주세요.'; return; }
+      const nick = $('#me-new')?.value.trim();
+      if (!nick) { $('#f-err').textContent = '이름을 적어 주세요.'; return; }
       sheet.close();
-      run(async () => { picked ? await setMyMember(picked) : await addMeAsMember(newName, '#7950f2'); toast('반가워요!'); });
+      run(async () => { await setMyName(nick); toast('이름을 바꿨어요'); });
       break;
     }
     case 'fam-me': openFamilySheet('me'); break;
@@ -1193,8 +1163,6 @@ document.addEventListener('change', (e) => {
   if (!k) return;
   const val = el.value.trim();
   store.update((x) => {
-    if (k === 'member-name' && val) x.members.find((m) => m.id === el.dataset.id).name = val;
-    if (k === 'member-color') x.members.find((m) => m.id === el.dataset.id).color = val;
     if (k === 'method' && val) {
       const i = Number(el.dataset.i), old = x.methods[i];
       x.methods[i] = val;
@@ -1297,8 +1265,6 @@ store.subscribe(() => { render(); afterMove(); migrateMethods(); });
 sync.subscribe(() => {
   render();
   migrateMethods();
-  // 가족에 들어왔는데 '나는 누구'가 정해지지 않았으면 물어보기
-  if (sync.state.status === 'family' && !sync.myMemberId && !sheet.open) openFamilySheet('me');
 });
 window.addEventListener('hashchange', () => { if (!routeParts()[1]) ui.catFromStats = false; render(); view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
 

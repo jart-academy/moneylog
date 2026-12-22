@@ -284,7 +284,7 @@ export async function createFamily({ name, memberId }) {
       name: name || '우리 가족',
       ownerUid: uid,
       memberUids: [uid],
-      links: { [uid]: memberId },
+      ...(memberId ? { links: { [uid]: memberId } } : {}),
       profiles: { [uid]: { name: uname, email } },
       members: local.members, categories: local.categories, methods: local.methods,
       inviteCode: code,
@@ -311,7 +311,7 @@ export async function joinFamily(rawCode) {
     // 1) 코드를 보여주며 구성원 목록에 나를 추가 (보안 규칙이 코드를 확인)
     await F.updateDoc(ref, { memberUids: F.arrayUnion(uid), joinCode: code });
     // 2) 이제 가족이니 내 프로필 저장
-    await F.updateDoc(ref, { [`profiles.${uid}`]: { name, email } });
+    await F.updateDoc(ref, { [`profiles.${uid}.name`]: name || '', [`profiles.${uid}.email`]: email || '' });
     await F.setDoc(F.doc(db, 'users', uid), { householdId: hid });
     attach(hid);
   } catch (e) {
@@ -338,6 +338,18 @@ async function uploadTx(hid, list) {
 }
 
 /* ---------- 가족 설정 ---------- */
+// 가족 안에서 부르는 이름: 직접 정한 이름 → (예전에 고른) 구성원 이름 → 구글 이름
+export function familyName(uid) {
+  const h = sync.state.household;
+  if (!h || !uid) return '';
+  const p = h.profiles?.[uid] || {};
+  return p.nick || (h.members || []).find((m) => m.id === h.links?.[uid])?.name || p.name || '가족';
+}
+export async function setMyName(nick) {
+  const { household: h, user } = sync.state;
+  await F.updateDoc(F.doc(db, 'households', h.id), { [`profiles.${user.uid}.nick`]: nick });
+}
+
 export async function setMyMember(memberId) {
   const { household: h, user } = sync.state;
   await F.updateDoc(F.doc(db, 'households', h.id), { [`links.${user.uid}`]: memberId });

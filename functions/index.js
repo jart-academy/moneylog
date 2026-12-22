@@ -34,7 +34,7 @@ exports.notifyNewTransaction = onDocumentCreated('households/{hid}/transactions/
 
   const memberName = (id) => (hh.members || []).find((m) => m.id === id)?.name;
   const cat = (hh.categories?.expense || []).find((c) => c.id === tx.categoryId);
-  const author = memberName(hh.links?.[tx.by]) || hh.profiles?.[tx.by]?.name || '가족';
+  const author = hh.profiles?.[tx.by]?.nick || memberName(hh.links?.[tx.by]) || hh.profiles?.[tx.by]?.name || '가족';
   const what = tx.title || cat?.name || '지출';
 
   // 결제 알림으로 자동 기록된 내역은 가족 모두(본인 포함)에게, 직접 적은 내역은 적은 사람을 빼고
