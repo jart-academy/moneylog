@@ -148,6 +148,12 @@ function attach(hid) {
     compose();
   }, () => kicked()));
 
+  // 내 계정 정보 (결제 알림 연결 키·상태)
+  unsubs.push(F.onSnapshot(F.doc(db, 'users', uid), (snap) => {
+    const d = snap.data() || {};
+    set({ me: { ingestKey: d.ingestKey || '', ingest: d.ingest || null } });
+  }, () => {}));
+
   unsubs.push(F.onSnapshot(F.collection(db, 'households', hid, 'transactions'), (snap) => {
     txs = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
     compose();
@@ -351,6 +357,40 @@ export async function markBackup(info) {
   const h = sync.state.household;
   if (!db || !h) return;
   await F.updateDoc(F.doc(db, 'households', h.id), { lastBackup: clean(info) });
+}
+
+/* ---------- 결제 알림 자동 등록 ---------- */
+// 서버(functions/parse.js)와 같은 규칙: 가게 이름 → 학습 기록의 키
+export const merchantKey = (s) => String(s || '').normalize('NFKC').replace(/[\d\s\-_.\/\[\]*`~#()]/g, '').toLowerCase().slice(0, 40);
+
+export function ingestUrl(key) {
+  if (!key) return '';
+  return EMU ? `http://127.0.0.1:5001/${config.projectId}/asia-northeast3/ingest?k=${key}`
+    : `https://asia-northeast3-${config.projectId}.cloudfunctions.net/ingest?k=${key}`;
+}
+
+// 새 연결 키 만들기 (예전 키는 더 이상 안 됨)
+export async function createIngestKey() {
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  const key = [...crypto.getRandomValues(new Uint8Array(32))].map((n) => abc[n % abc.length]).join('');
+  await F.setDoc(F.doc(db, 'users', sync.state.user.uid), { ingestKey: key, ingest: F.deleteField() }, { merge: true });
+  return key;
+}
+export async function removeIngestKey() {
+  await F.setDoc(F.doc(db, 'users', sync.state.user.uid), { ingestKey: F.deleteField(), ingest: F.deleteField() }, { merge: true });
+}
+
+// 자동 기록된 가게의 카테고리를 고치면 기억해 두었다가 다음부터 그 카테고리로
+export async function learnMerchant(title, categoryId) {
+  const h = sync.state.household, k = merchantKey(title);
+  if (!db || !h || !k || !categoryId) return;
+  await F.updateDoc(F.doc(db, 'households', h.id), { [`merchantCats.${k}`]: categoryId });
+}
+
+export async function removeUnparsed(id) {
+  const h = sync.state.household;
+  if (!db || !h) return;
+  await F.updateDoc(F.doc(db, 'households', h.id), { unparsed: (h.unparsed || []).filter((x) => x.id !== id) });
 }
 
 export async function renameFamily(name) {

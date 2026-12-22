@@ -1,5 +1,6 @@
 import { store, uid, sampleTransactions } from './store.js';
 import { sync, initSync, login, logout, createFamily, joinFamily, mergePersonal, setMyMember, addMeAsMember, markBackup,
+  ingestUrl, createIngestKey, removeIngestKey, learnMerchant, removeUnparsed,
   renameFamily, renewInvite, removeAccount, leaveFamily, formatCode, pushStatus, enablePush, disablePush } from './sync.js';
 
 /* ---------- 도우미 ---------- */
@@ -72,7 +73,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => ap
 
 const ui = {
   month: thisMonth(),
-  filter: { type: 'all', member: 'all', q: '' },
+  filter: { type: 'all', q: '' },
   statsTab: 'all',   // 통계: all(전체 흐름) · cat(카테고리별)
   statsBase: 'prev', // 카테고리 비교 기준: prev(지난달) · avg3(3개월 평균) · yoy(작년 같은 달)
 };
@@ -114,15 +115,15 @@ const monthSwitcher = () => `
   </div>`;
 
 function txItem(t, L) {
-  const c = L.cat(t.categoryId), m = L.member(t.memberId);
+  const c = L.cat(t.categoryId);
   const sign = t.type === 'income' ? '+' : '-';
   return `
     <li>
       <button class="tx" data-action="edit" data-id="${esc(t.id)}">
         <span class="tx-icon">${esc(c.icon)}</span>
         <span class="tx-main">
-          <span class="tx-title">${esc(t.title || c.name)}</span>
-          <span class="tx-sub">${esc(c.name)} · <span class="dot" style="--c:${esc(m.color)}"></span>${esc(m.name)}${t.method ? ' · ' + esc(t.method) : ''}</span>
+          <span class="tx-title">${esc(t.title || c.name)}${t.auto ? ' <span class="auto-badge" title="결제 알림으로 자동 기록">💳 자동</span>' : ''}</span>
+          <span class="tx-sub">${esc(c.name)}${t.method ? ' · ' + esc(t.method) : ''}</span>
         </span>
         <span class="tx-amt ${t.type}">${sign}${won(t.amount)}</span>
       </button>
@@ -170,6 +171,7 @@ function renderHome() {
       ${monthSwitcher()}
     </header>
     ${installBanner()}
+    ${uncatBanner()}
     ${backupBanner()}
 
     <section class="stats one">
@@ -341,7 +343,6 @@ function renderList() {
   const f = ui.filter;
   const q = f.q.trim().toLowerCase();
   const list = monthTx(ui.month)
-    .filter((t) => f.member === 'all' || t.memberId === f.member)
     .filter((t) => !q || [t.title, t.memo, L.cat(t.categoryId).name, t.method].join(' ').toLowerCase().includes(q))
     .sort(sortTx);
   const T = totals(list);
@@ -357,10 +358,6 @@ function renderList() {
 
     <section class="filters">
       <input type="search" class="search" placeholder="내용, 메모, 카테고리 검색" value="${esc(f.q)}" data-input="q" aria-label="검색">
-      <div class="chips">
-        <button class="chip ${f.member === 'all' ? 'on' : ''}" data-action="filter-member" data-v="all">모두</button>
-        ${d.members.map((m) => `<button class="chip ${f.member === m.id ? 'on' : ''}" data-action="filter-member" data-v="${esc(m.id)}"><span class="dot" style="--c:${esc(m.color)}"></span>${esc(m.name)}</button>`).join('')}
-      </div>
       <p class="muted sum-line">${list.length}건 · 지출 <b class="expense">${won(T.expense)}</b></p>
     </section>
 
@@ -512,12 +509,109 @@ function renderSettings() {
         ${installCardBody()}
       </section>
 
+      ${ingestCard()}
       ${pushCard()}
       ${familyCard()}
     </div>`;
 }
 
 // 알림 카드: 가족 연동 중일 때만
+/* ---------- 결제 알림 자동 등록 ---------- */
+const ago = (at) => {
+  const m = Math.floor((Date.now() - at) / 60000);
+  return m < 1 ? '방금' : m < 60 ? `${m}분 전` : m < 1440 ? `${Math.floor(m / 60)}시간 전` : `${Math.floor(m / 1440)}일 전`;
+};
+function ingestCard() {
+  if (sync.state.status !== 'family') return '';
+  const me = sync.state.me || {};
+  const unparsed = sync.state.household?.unparsed || [];
+  const head = `<div class="card-head"><h2>💳 결제 알림 자동 등록</h2></div>`;
+  if (!me.ingestKey) return `
+    <section class="card span2 ingest">${head}
+      <p class="muted">카드·은행 결제 알림이 오면 금액·가게·시간을 읽어서 가족 가계부에 바로 적어 드려요.
+        이 휴대폰에 자동화 앱(MacroDroid)을 한 번 설정하면 돼요.</p>
+      <div class="row-btns"><button class="btn primary" data-action="ingest-create">연결 주소 만들기</button>
+        <button class="btn" data-action="ingest-guide">연결 방법 보기</button></div>
+      <p class="muted small">🔒 잔액·계좌번호·카드번호는 저장하지 않아요.</p>
+    </section>`;
+  const st = me.ingest?.lastAt
+    ? `<span class="ok">● 연결됨</span> · 마지막 신호 ${ago(me.ingest.lastAt)}${me.ingest.count ? ` · 자동 기록 ${me.ingest.count}건` : ''}`
+    : '<span class="warn-t">○ 아직 신호가 없어요</span> · 아래 연결 방법대로 설정해 주세요';
+  return `
+    <section class="card span2 ingest">${head}
+      <div class="set-rows">
+        <div class="set-row"><span>내 계정 연결<small>${st}</small></span></div>
+      </div>
+      <p class="muted small" style="margin:0 0 6px">내 연결 주소 · 자동화 앱에 붙여넣어요. 다른 사람에게 알려 주지 마세요.</p>
+      <div class="url-box"><code>${esc(ingestUrl(me.ingestKey).replace(/k=.*/, 'k=••••••••'))}</code>
+        <button class="btn sm primary" data-action="ingest-copy">복사</button></div>
+      <div class="row-btns" style="margin-top:10px">
+        <button class="btn" data-action="ingest-guide">연결 방법 보기</button>
+        <button class="btn" data-action="ingest-renew">새 주소로 바꾸기</button>
+        <button class="btn danger" data-action="ingest-off">연결 끊기</button>
+      </div>
+      ${unparsed.length ? `
+        <h3 class="sub" style="margin-top:16px">읽지 못한 결제 알림 ${unparsed.length}건</h3>
+        <p class="muted small">새로운 형식이라 아직 못 읽었어요. 앱을 고쳐서 읽을 수 있게 하려면 이 화면을 캡처해 두세요.</p>
+        <ul class="unparsed">${unparsed.map((u) => `<li><pre>${esc(u.text)}</pre><span class="muted small">${ago(u.at)}</span>
+          <button class="icon-btn danger" data-action="unparsed-del" data-id="${esc(u.id)}" aria-label="지우기">✕</button></li>`).join('')}</ul>` : ''}
+      <p class="muted small" style="margin-top:12px">🔒 잔액·계좌번호·카드번호는 저장하지 않아요. 같은 결제가 카드와 은행에서 두 번 오면 하나만 적어요.
+        결제가 취소되면 그 내역을 지워요. 자동으로 적힌 내역은 가족 모두에게 알림이 가요.</p>
+    </section>`;
+}
+
+function openIngestGuide() {
+  sheet.innerHTML = `
+    <div class="form guide">
+      <div class="sheet-head"><h2>휴대폰 연결 방법</h2><button type="button" class="icon-btn" data-action="close" aria-label="닫기">✕</button></div>
+      <p class="muted">결제 알림을 받는 휴대폰마다 한 번씩 해요. 5~10분 걸려요. 메뉴 이름은 앱 버전에 따라 조금 다를 수 있어요.</p>
+      <ol class="steps">
+        <li><b>연결 주소 복사</b>머니로그 설정 › 결제 알림 자동 등록에서 「연결 주소 만들기」 → 「복사」</li>
+        <li><b>MacroDroid 설치</b>Play 스토어에서 MacroDroid를 설치하고 열어요 (무료).</li>
+        <li><b>매크로 추가 → 트리거</b>「알림」 › 「알림 수신」을 고르고, 앱은 <b class="in">하나Pay · SC제일은행 · 하나원큐</b>를 골라요.
+          알림 접근 권한을 물으면 허용해요.</li>
+        <li><b>카카오톡(삼성카드) 트리거 하나 더</b>트리거를 하나 더 추가해서 앱은 <b class="in">카카오톡</b>, 내용 조건은 <b class="in">「승인」 포함</b>으로 해요.
+          일반 대화는 보내지 않게 하려는 거예요. (카카오톡 알림 미리보기가 켜져 있어야 해요)</li>
+        <li><b>동작 → HTTP 요청</b>「웹 연결」 › 「HTTP 요청」을 고르고
+          <div class="box">방식: <b class="in">POST</b><br>주소: 복사한 연결 주소 붙여넣기<br>본문(내용 유형 text/plain): 매직 텍스트로 <b class="in">알림 제목</b>, 줄바꿈, <b class="in">알림 텍스트</b></div></li>
+        <li><b>저장하고 테스트</b>매크로를 저장한 뒤 「테스트 동작」을 누르면, 머니로그 설정에 <span class="ok">● 연결됨</span>이 떠요.</li>
+        <li><b>꺼지지 않게</b>휴대폰 설정 › 애플리케이션 › MacroDroid › 배터리 › <b class="in">제한 없음</b></li>
+      </ol>
+      <div class="sheet-foot"><button type="button" class="btn primary grow" data-action="close">확인</button></div>
+    </div>`;
+  sheet.showModal();
+}
+
+// 카테고리를 못 정한 자동 기록 내역
+const uncategorized = () => store.get().transactions.filter((t) => t.auto && t.type !== 'income' && !store.get().categories.expense.some((c) => c.id === t.categoryId));
+function uncatBanner() {
+  if (!store.isShared()) return '';
+  const n = uncategorized().length;
+  if (!n) return '';
+  return `
+    <section class="card backup-banner">
+      <span class="bb-emoji" aria-hidden="true">❔</span>
+      <div><b>카테고리를 고를 자동 기록 ${n}건</b>
+        <p>결제 알림으로 적었는데 어떤 카테고리인지 모르는 가게예요. 한 번 고르면 다음부터 기억해요.</p>
+        <div class="row-btns"><button class="btn primary sm" data-action="uncat-open">고르기</button></div></div>
+    </section>`;
+}
+function openUncat() {
+  const list = uncategorized().sort(sortTx);
+  if (!list.length) return sheet.close();
+  const cats = store.get().categories.expense;
+  sheet.innerHTML = `
+    <div class="form">
+      <div class="sheet-head"><h2>카테고리 고르기 ${list.length}건</h2><button type="button" class="icon-btn" data-action="close" aria-label="닫기">✕</button></div>
+      ${list.map((t) => `<div class="uncat">
+        <div class="uncat-top"><b>${esc(t.title || '(내용 없음)')}</b><b>${won(t.amount)}</b></div>
+        <p class="muted small">${esc(t.date.slice(5).replace('-', '/'))} ${esc(t.auto?.time || '')} · ${esc(t.auto?.source || '')}</p>
+        <div class="chips small">${cats.map((c) => `<button type="button" class="chip" data-action="uncat-pick" data-id="${esc(t.id)}" data-v="${esc(c.id)}">${esc(c.icon)} ${esc(c.name)}</button>`).join('')}</div>
+      </div>`).join('')}
+    </div>`;
+  if (!sheet.open) sheet.showModal();
+}
+
 function pushCard() {
   if (sync.state.status !== 'family') return '';
   const st = pushStatus();
@@ -694,8 +788,6 @@ function openSheet(tx) {
   draft = tx ? { ...tx } : {
     id: null, type: 'expense', amount: 0, categoryId: null, title: '',
     date: ui.month === thisMonth() ? todayStr() : `${ui.month}-01`,
-    memberId: sync.myMemberId && d.members.some((m) => m.id === sync.myMemberId) ? sync.myMemberId
-      : prefs.memberId && d.members.some((m) => m.id === prefs.memberId) ? prefs.memberId : d.members[0]?.id,
     method: prefs.method && d.methods.includes(prefs.method) ? prefs.method : d.methods[0] || '',
     memo: '',
   };
@@ -737,15 +829,6 @@ function renderSheet() {
       </div>
 
       <fieldset>
-        <legend>누가</legend>
-        <div class="chips">
-          ${d.members.map((m) => `<button type="button" class="chip ${t.memberId === m.id ? 'on' : ''}" data-action="set-member" data-v="${esc(m.id)}"><span class="dot" style="--c:${esc(m.color)}"></span>${esc(m.name)}</button>`).join('')}
-          ${d.members.some((m) => m.name === '공용') ? '' : '<button type="button" class="chip add" data-action="quick-member" data-v="공용">＋ 공용</button>'}
-          <button type="button" class="chip add" data-action="quick-member" data-v="" aria-label="누가 추가">＋</button>
-        </div>
-      </fieldset>
-
-      <fieldset>
         <legend>결제수단</legend>
         <div class="chips">
           ${d.methods.map((m) => `<button type="button" class="chip ${t.method === m ? 'on' : ''}" data-action="set-method" data-v="${esc(m)}">${esc(m)}</button>`).join('')}
@@ -778,8 +861,10 @@ function saveSheet() {
   if (!draft.categoryId) return (err.textContent = '카테고리를 골라 주세요.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.date)) return (err.textContent = '날짜를 확인해 주세요.');
   const isNew = !draft.id;
+  const before = draft.id && store.get().transactions.find((x) => x.id === draft.id);
+  if (draft.auto && before && before.categoryId !== draft.categoryId) learnMerchant(draft.title || before.title, draft.categoryId).catch(() => {});
   store.saveTx({ ...draft, id: draft.id || uid() });
-  prefs.memberId = draft.memberId; prefs.method = draft.method; savePrefs();
+  prefs.method = draft.method; savePrefs();
   ui.month = draft.date.slice(0, 7);
   sheet.close();
   toast(isNew ? '저장했어요' : '수정했어요');
@@ -858,9 +943,9 @@ function download(name, text, type) {
 function exportCsv() {
   const L = lookup();
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = [['날짜', '구분', '카테고리', '내용', '금액', '누가', '결제수단', '메모']];
+  const rows = [['날짜', '구분', '카테고리', '내용', '금액', '결제수단', '메모']];
   for (const t of [...store.get().transactions].sort((a, b) => a.date.localeCompare(b.date))) {
-    rows.push([t.date, t.type === 'income' ? '수입' : '지출', L.cat(t.categoryId).name, t.title, t.amount, L.member(t.memberId).name, t.method, t.memo]);
+    rows.push([t.date, t.type === 'income' ? '수입' : '지출', L.cat(t.categoryId).name, t.title, t.amount, t.method, t.memo]);
   }
   download(`머니로그_${todayStr()}.csv`, '﻿' + rows.map((r) => r.map(q).join(',')).join('\r\n'), 'text/csv;charset=utf-8');
 }
@@ -912,12 +997,32 @@ document.addEventListener('click', (e) => {
     case 'close': sheet.close(); break;
     case 'month': ui.month = shiftMonth(ui.month, Number(b.dataset.delta)); render(); break;
     case 'month-today': ui.month = thisMonth(); render(); break;
+    case 'ingest-create': run(async () => { await createIngestKey(); toast('연결 주소를 만들었어요. 복사해서 자동화 앱에 붙여넣으세요'); }); break;
+    case 'ingest-renew': if (confirm('새 주소로 바꿀까요? 예전 주소는 더 이상 안 되니 자동화 앱에도 새 주소를 붙여넣어야 해요.')) run(async () => { await createIngestKey(); toast('새 주소로 바꿨어요'); }); break;
+    case 'ingest-off': if (confirm('결제 알림 연결을 끊을까요? 자동화 앱이 보내도 더 이상 기록되지 않아요.')) run(async () => { await removeIngestKey(); toast('연결을 끊었어요'); }); break;
+    case 'ingest-copy': {
+      const url = ingestUrl(sync.state.me?.ingestKey);
+      navigator.clipboard?.writeText(url).then(() => toast('연결 주소를 복사했어요'), () => prompt('복사해서 붙여넣으세요', url));
+      break;
+    }
+    case 'ingest-guide': openIngestGuide(); break;
+    case 'unparsed-del': removeUnparsed(b.dataset.id).catch(() => {}); break;
+    case 'uncat-open': openUncat(); break;
+    case 'uncat-pick': {
+      const t = d.transactions.find((x) => x.id === b.dataset.id);
+      if (!t) break;
+      store.saveTx({ ...t, categoryId: v });
+      learnMerchant(t.title, v).catch(() => {});
+      const c = d.categories.expense.find((x) => x.id === v);
+      toast(`'${t.title}'은(는) 이제 ${c?.name || ''}(으)로 적을게요`);
+      openUncat();
+      break;
+    }
     case 'stat-tab': ui.statsTab = v; render(); break;
     case 'stat-base': ui.statsBase = v; render(); break;
     case 'stat-cat': ui.catFromStats = true; location.hash = '#stats/' + encodeURIComponent(b.dataset.id); break;
     case 'stat-back': if (ui.catFromStats) { ui.catFromStats = false; history.back(); } else location.hash = '#stats'; break;
     case 'filter-type': ui.filter.type = v; render(); break;
-    case 'filter-member': ui.filter.member = v; render(); break;
 
     // 입력 시트
     case 'set-type':
@@ -925,20 +1030,6 @@ document.addEventListener('click', (e) => {
       if (draft.type !== v) { draft.type = v; draft.categoryId = null; }
       renderSheet(); break;
     case 'set-cat': draft.categoryId = v; $$('.cat', sheet).forEach((x) => x.classList.toggle('on', x === b)); $('#f-err').textContent = ''; break;
-    case 'set-member': draft.memberId = v; $$('[data-action="set-member"]', sheet).forEach((x) => x.classList.toggle('on', x === b)); break;
-    case 'quick-member': {
-      // 입력 창에서 바로 '누가' 항목 만들기 (가족 연동 중이면 가족 모두에게 생김)
-      const name = (v || prompt('누가 항목 이름 (예: 공용, 할머니)') || '').trim().slice(0, 10);
-      if (!name) break;
-      readSheetFields();
-      const found = d.members.find((m) => m.name === name);
-      const id = found ? found.id : uid();
-      if (!found) store.update((x) => x.members.push({ id, name, color: name === '공용' ? '#12b886' : '#7950f2' }));
-      draft.memberId = id;
-      renderSheet();
-      toast(found ? `'${name}'을(를) 골랐어요` : `'${name}'을(를) 만들었어요`);
-      break;
-    }
     case 'quick-method': {
       const name = (prompt('결제수단 이름 (예: 공용카드)') || '').trim().slice(0, 12);
       if (!name) break;

@@ -379,3 +379,25 @@ main { padding: 16px 16px calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)
 .trend text.val.cur { fill: var(--text); font-weight: 700; }
 .trend .avg-line { stroke: #f59f00; stroke-width: 2; stroke-dasharray: 5 4; }
 .trend .avg-label { font-size: 11.5px; fill: #e67700; font-weight: 600; }
+
+/* 결제 알림 자동 등록 */
+.auto-badge { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); margin-left: 4px; vertical-align: 1px; white-space: nowrap; }
+.ingest .ok, .guide .ok { color: #0ca678; font-weight: 700; }
+.ingest .warn-t { color: #e8590c; font-weight: 700; }
+.url-box { display: flex; gap: 8px; align-items: center; background: var(--chip); border-radius: 10px; padding: 8px 10px; }
+.url-box code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.unparsed { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.unparsed li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; background: var(--chip); border-radius: 10px; padding: 8px 10px; }
+.unparsed pre { margin: 0; white-space: pre-wrap; word-break: break-all; font: inherit; font-size: 13px; }
+.unparsed pre, .unparsed li > span { grid-column: 1; }
+.unparsed .icon-btn { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.guide .steps { margin: 4px 0 8px; padding-left: 0; list-style: none; counter-reset: s; display: grid; gap: 12px; }
+.guide .steps li { position: relative; padding-left: 38px; font-size: 14px; line-height: 1.55; }
+.guide .steps li::before { counter-increment: s; content: counter(s); position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 13px; }
+.guide .steps li > b:first-child { display: block; font-size: 15px; }
+.guide .steps b.in { display: inline; }
+.guide .box { background: var(--chip); border-radius: 10px; padding: 8px 10px; margin-top: 6px; font-size: 13px; }
+.uncat { border-bottom: 1px solid var(--line); padding: 10px 0; }
+.uncat:last-child { border-bottom: 0; }
+.uncat-top { display: flex; justify-content: space-between; gap: 10px; }
+.uncat p { margin: 2px 0 8px; }
