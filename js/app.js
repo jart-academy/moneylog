@@ -498,7 +498,6 @@ function renderSettings() {
         ${installCardBody()}
       </section>
 
-      ${ingestCard()}
       ${pushCard()}
       ${familyCard()}
     </div>`;
