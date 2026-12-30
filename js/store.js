@@ -22,6 +22,7 @@ export function defaultData() {
         { id: 'c-mart', name: '장보기·생활용품', icon: '🛒', budget: 0 },
         { id: 'c-eat', name: '외식·카페', icon: '☕', budget: 300000 },
         { id: 'c-home', name: '주거·관리비', icon: '🏠', budget: 350000 },
+        { id: 'c-util', name: '공과금', icon: '🧾', budget: 0 },
         { id: 'c-phone', name: '통신', icon: '📱', budget: 120000 },
         { id: 'c-car', name: '교통·차량', icon: '🚗', budget: 250000 },
         { id: 'c-life', name: '생활용품', icon: '🧻', budget: 100000 },
@@ -31,6 +32,7 @@ export function defaultData() {
         { id: 'c-shop', name: '쇼핑·의류', icon: '👕', budget: 200000 },
         { id: 'c-gift', name: '경조사·선물', icon: '🎁', budget: 100000 },
         { id: 'c-ins', name: '보험', icon: '🛡️', budget: 300000 },
+        { id: 'c-interest', name: '이자', icon: '💸', budget: 0 },
         { id: 'c-etc', name: '기타', icon: '📦', budget: 100000 },
       ],
       income: [

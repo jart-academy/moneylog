@@ -123,7 +123,7 @@ function txItem(t, L) {
         <span class="tx-icon">${esc(c.icon)}</span>
         <span class="tx-main">
           <span class="tx-title">${esc(t.title || c.name)}${t.auto ? ' <span class="auto-badge" title="결제 알림으로 자동 기록">💳 자동</span>' : ''}</span>
-          <span class="tx-sub">${esc(c.name)}${t.method ? ' · ' + esc(t.method) : ''}</span>
+          <span class="tx-sub">${esc(c.name)}</span>
         </span>
         <span class="tx-amt ${t.type}">${sign}${won(t.amount)}</span>
       </button>
@@ -343,7 +343,7 @@ function renderList() {
   const f = ui.filter;
   const q = f.q.trim().toLowerCase();
   const list = monthTx(ui.month)
-    .filter((t) => !q || [t.title, t.memo, L.cat(t.categoryId).name, t.method].join(' ').toLowerCase().includes(q))
+    .filter((t) => !q || [t.title, t.memo, L.cat(t.categoryId).name].join(' ').toLowerCase().includes(q))
     .sort(sortTx);
   const T = totals(list);
 
@@ -458,17 +458,6 @@ function renderSettings() {
             <span class="style-prev" style="background:${bg}"></span><b>${l}</b><span class="muted small">${sub}</span></button>`).join('')}</div></div>
         <div class="theme-row" data-mode-row><span class="muted small">화면 모드</span>
           <div class="chips">${THEME_MODES.map(([v, l]) => `<button class="chip ${theme().mode === v ? 'on' : ''}" data-action="theme-mode" data-v="${v}">${l}</button>`).join('')}</div></div>
-      </section>
-
-      <section class="card">
-        <div class="card-head"><h2>결제수단</h2><button class="btn sm" data-action="add-method">＋ 추가</button></div>
-        <ul class="edit-list">
-          ${d.methods.map((m, i, arr) => `<li data-row="method-${i}">
-            <input value="${esc(m)}" data-edit="method" data-i="${i}" aria-label="결제수단">
-            ${moveBtns('move-method', `data-i="${i}"`, i, arr.length, m)}
-            <button class="icon-btn danger" data-action="del-method" data-i="${i}" aria-label="${esc(m)} 삭제">✕</button>
-          </li>`).join('')}
-        </ul>
       </section>
 
       ${catEditor('expense', '지출 카테고리')}
@@ -769,7 +758,6 @@ function openSheet(tx) {
   draft = tx ? { ...tx } : {
     id: null, type: 'expense', amount: 0, categoryId: null, title: '',
     date: ui.month === thisMonth() ? todayStr() : `${ui.month}-01`,
-    method: prefs.method && d.methods.includes(prefs.method) ? prefs.method : d.methods[0] || '',
     memo: '',
   };
   renderSheet();
@@ -809,14 +797,6 @@ function renderSheet() {
         <label>날짜<input id="f-date" type="date" value="${esc(t.date)}" required></label>
       </div>
 
-      <fieldset>
-        <legend>결제수단</legend>
-        <div class="chips">
-          ${d.methods.map((m) => `<button type="button" class="chip ${t.method === m ? 'on' : ''}" data-action="set-method" data-v="${esc(m)}">${esc(m)}</button>`).join('')}
-          <button type="button" class="chip add" data-action="quick-method" aria-label="결제수단 추가">＋</button>
-        </div>
-      </fieldset>
-
       <label>메모<textarea id="f-memo" rows="2" placeholder="선택">${esc(t.memo)}</textarea></label>
 
       <p class="form-err" id="f-err" role="alert"></p>
@@ -845,7 +825,7 @@ function saveSheet() {
   const before = draft.id && store.get().transactions.find((x) => x.id === draft.id);
   if (draft.auto && before && before.categoryId !== draft.categoryId) learnMerchant(draft.title || before.title, draft.categoryId).catch(() => {});
   store.saveTx({ ...draft, id: draft.id || uid() });
-  prefs.method = draft.method; savePrefs();
+  savePrefs();
   ui.month = draft.date.slice(0, 7);
   sheet.close();
   toast(isNew ? '저장했어요' : '수정했어요');
@@ -924,9 +904,9 @@ function download(name, text, type) {
 function exportCsv() {
   const L = lookup();
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = [['날짜', '구분', '카테고리', '내용', '금액', '결제수단', '메모']];
+  const rows = [['날짜', '구분', '카테고리', '내용', '금액', '메모']];
   for (const t of [...store.get().transactions].sort((a, b) => a.date.localeCompare(b.date))) {
-    rows.push([t.date, t.type === 'income' ? '수입' : '지출', L.cat(t.categoryId).name, t.title, t.amount, t.method, t.memo]);
+    rows.push([t.date, t.type === 'income' ? '수입' : '지출', L.cat(t.categoryId).name, t.title, t.amount, t.memo]);
   }
   download(`머니로그_${todayStr()}.csv`, '﻿' + rows.map((r) => r.map(q).join(',')).join('\r\n'), 'text/csv;charset=utf-8');
 }
@@ -1011,16 +991,6 @@ document.addEventListener('click', (e) => {
       if (draft.type !== v) { draft.type = v; draft.categoryId = null; }
       renderSheet(); break;
     case 'set-cat': draft.categoryId = v; $$('.cat', sheet).forEach((x) => x.classList.toggle('on', x === b)); $('#f-err').textContent = ''; break;
-    case 'quick-method': {
-      const name = (prompt('결제수단 이름 (예: 공용카드)') || '').trim().slice(0, 12);
-      if (!name) break;
-      readSheetFields();
-      if (!d.methods.includes(name)) store.update((x) => x.methods.push(name));
-      draft.method = name;
-      renderSheet();
-      break;
-    }
-    case 'set-method': draft.method = v; $$('[data-action="set-method"]', sheet).forEach((x) => x.classList.toggle('on', x === b)); break;
     case 'add-amount': {
       const inp = $('#f-amount');
       const n = Number(v) ? parseAmount(inp.value) + Number(v) : 0;
@@ -1196,7 +1166,7 @@ const NEW_CATS = [
 // 카테고리 이름 → 어울리는 아이콘 (앞에 있는 것 먼저)
 const ICON_HINTS = [
   [/간식|과자|디저트|빵/, '🍪'], [/배달/, '🛵'], [/외식|식당/, '🍽️'], [/카페|커피|음료/, '☕'], [/식료품|채소|반찬/, '🥬'],
-  [/생활용품|장보기|마트/, '🛒'], [/식비|밥|식사/, '🍚'], [/주거|관리비|월세|공과금/, '🏠'], [/통신|휴대폰|인터넷/, '📱'],
+  [/생활용품|장보기|마트/, '🛒'], [/식비|밥|식사/, '🍚'], [/공과금|전기|수도|가스/, '🧾'], [/이자|대출/, '💸'], [/주거|관리비|월세/, '🏠'], [/통신|휴대폰|인터넷/, '📱'],
   [/교통|차량|주유|주차/, '🚗'], [/의료|병원|약국|건강/, '💊'], [/교육|학원|육아|학교/, '📚'], [/문화|여가|영화|취미/, '🎬'],
   [/쇼핑|의류|옷/, '👕'], [/경조사|선물/, '🎁'], [/보험/, '🛡️'], [/반려|강아지|고양이/, '🐶'], [/여행/, '✈️'],
   [/용돈/, '💵'], [/구독|OTT/i, '📺'], [/미용|헤어|화장품/, '💇'], [/운동|헬스/, '🏋️'], [/저축|적금/, '💰'],
@@ -1238,6 +1208,17 @@ const MIGRATIONS = [
       const at = delivery >= 0 ? delivery : dining >= 0 ? dining + 1 : list.length;
       list.splice(at, 0, { id: 'c-snack', name: '간식', icon: '🍪', budget: 0 });
     }
+  }],
+  // cat3: 주거·관리비 다음에 공과금, 보험 다음에 이자
+  ['cat3', (x) => {
+    const list = x.categories.expense;
+    const put = (cat, after) => {
+      if (list.some((c) => c.name === cat.name)) return;
+      const i = list.findIndex((c) => after.test(c.name));
+      list.splice(i >= 0 ? i + 1 : list.length, 0, cat);
+    };
+    put({ id: 'c-util', name: '공과금', icon: '🧾', budget: 0 }, /주거|관리비/);
+    put({ id: 'c-interest', name: '이자', icon: '💸', budget: 0 }, /보험/);
   }],
 ];
 function migrateMethods() {
