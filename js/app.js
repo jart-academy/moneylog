@@ -1166,8 +1166,8 @@ const NEW_CATS = [
 // 카테고리 이름 → 어울리는 아이콘 (앞에 있는 것 먼저)
 const ICON_HINTS = [
   [/간식|과자|디저트|빵/, '🍪'], [/배달/, '🛵'], [/외식|식당/, '🍽️'], [/카페|커피|음료/, '☕'], [/식료품|채소|반찬/, '🥬'],
-  [/생활용품|장보기|마트/, '🛒'], [/식비|밥|식사/, '🍚'], [/공과금|전기|수도|가스/, '🧾'], [/이자|대출/, '💸'], [/주거|관리비|월세/, '🏠'], [/통신|휴대폰|인터넷/, '📱'],
-  [/교통|차량|주유|주차/, '🚗'], [/의료|병원|약국|건강/, '💊'], [/교육|학원|육아|학교/, '📚'], [/문화|여가|영화|취미/, '🎬'],
+  [/생활용품|장보기|마트/, '🛒'], [/식비|밥|식사/, '🍚'], [/공과금|전기|수도|가스/, '🧾'], [/이자|대출|상환/, '💸'], [/주거|관리비|월세/, '🏠'], [/통신|휴대폰|인터넷/, '📱'],
+  [/차량|주유|주차|정비|세차/, '🚗'], [/교통|버스|지하철|택시/, '🚌'], [/의료|병원|약국|건강/, '💊'], [/교육|학원|육아|학교/, '📚'], [/문화|여가|영화|취미/, '🎬'],
   [/쇼핑|의류|옷/, '👕'], [/경조사|선물/, '🎁'], [/보험/, '🛡️'], [/반려|강아지|고양이/, '🐶'], [/여행/, '✈️'],
   [/용돈/, '💵'], [/구독|OTT/i, '📺'], [/미용|헤어|화장품/, '💇'], [/운동|헬스/, '🏋️'], [/저축|적금/, '💰'],
   [/세금|국세/, '🧾'], [/기타/, '📦'],
@@ -1213,12 +1213,27 @@ const MIGRATIONS = [
   ['cat3', (x) => {
     const list = x.categories.expense;
     const put = (cat, after) => {
-      if (list.some((c) => c.name === cat.name)) return;
+      if (list.some((c) => c.id === cat.id || c.name === cat.name)) return;
       const i = list.findIndex((c) => after.test(c.name));
       list.splice(i >= 0 ? i + 1 : list.length, 0, cat);
     };
     put({ id: 'c-util', name: '공과금', icon: '🧾', budget: 0 }, /주거|관리비/);
     put({ id: 'c-interest', name: '이자', icon: '💸', budget: 0 }, /보험/);
+  }],
+  // cat4: 이자 → 이자·상환, 교통·차량을 교통 / 차량 유지로 나누기, 쇼핑·의류 다음에 미용
+  ['cat4', (x) => {
+    const list = x.categories.expense;
+    for (const c of list) {
+      if (c.name === '이자') c.name = '이자·상환';
+      if (/^교통[ ·]?차량$/.test(c.name)) { c.name = '교통'; if (c.icon === '🚗') c.icon = '🚌'; }
+    }
+    const put = (cat, after) => {
+      if (list.some((c) => c.id === cat.id || c.name === cat.name)) return;
+      const i = list.findIndex((c) => after.test(c.name));
+      list.splice(i >= 0 ? i + 1 : list.length, 0, cat);
+    };
+    put({ id: 'c-carcare', name: '차량 유지', icon: '🚗', budget: 0 }, /^교통$/);
+    put({ id: 'c-beauty', name: '미용', icon: '💇', budget: 0 }, /쇼핑|의류/);
   }],
 ];
 function migrateMethods() {
