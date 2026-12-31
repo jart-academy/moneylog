@@ -76,6 +76,7 @@ const ui = {
   filter: { type: 'all', q: '' },
   statsTab: 'all',   // 통계: all(전체 흐름) · cat(카테고리별)
   statsBase: 'prev', // 카테고리 비교 기준: prev(지난달) · avg3(3개월 평균) · yoy(작년 같은 달)
+  homeCat: null,     // 홈 '어디에 많이 썼을까'에서 펼친 카테고리
 };
 
 const view = $('#view');
@@ -114,7 +115,7 @@ const monthSwitcher = () => `
     <button class="icon-btn" data-action="month" data-delta="1" aria-label="다음 달">›</button>
   </div>`;
 
-function txItem(t, L) {
+function txItem(t, L, { showDate = false } = {}) {
   const c = L.cat(t.categoryId);
   const sign = t.type === 'income' ? '+' : '-';
   return `
@@ -123,7 +124,7 @@ function txItem(t, L) {
         <span class="tx-icon">${esc(c.icon)}</span>
         <span class="tx-main">
           <span class="tx-title">${esc(t.title || c.name)}${t.auto ? ' <span class="auto-badge" title="결제 알림으로 자동 기록">💳 자동</span>' : ''}</span>
-          <span class="tx-sub">${esc(c.name)}</span>
+          <span class="tx-sub">${showDate ? `${Number(t.date.slice(5, 7))}월 ${Number(t.date.slice(8, 10))}일` : esc(c.name)}</span>
         </span>
         <span class="tx-amt ${t.type}">${sign}${won(t.amount)}</span>
       </button>
@@ -182,10 +183,13 @@ function renderHome() {
       <section class="card">
         <div class="card-head"><h2>어디에 많이 썼을까</h2></div>
         ${catRows.length ? `<ul class="bars">
-          ${catRows.map(([id, v]) => { const c = L.cat(id); return `
-            <li><span class="bar-label">${esc(c.icon)} ${esc(c.name)}</span>
+          ${catRows.map(([id, v]) => { const c = L.cat(id), open = ui.homeCat === id; return `
+            <li class="${open ? 'open' : ''}"><button class="bar-row" data-action="home-cat" data-id="${esc(id)}" aria-expanded="${open}">
+              <span class="bar-label">${esc(c.icon)} ${esc(c.name)}</span>
               <span class="bar"><i style="width:${(v / maxCat) * 100}%"></i></span>
-              <span class="bar-val">${won(v)}</span></li>`; }).join('')}
+              <span class="bar-val">${won(v)}<span class="chev" aria-hidden="true">▾</span></span></button>
+              ${open ? `<ul class="tx-list bar-detail">${list.filter((t) => t.type === 'expense' && t.categoryId === id).sort(sortTx)
+                .map((t) => txItem(t, L, { showDate: true })).join('')}</ul>` : ''}</li>`; }).join('')}
         </ul>` : '<p class="muted">이 달에는 아직 지출이 없어요.</p>'}
       </section>
 
@@ -962,6 +966,7 @@ document.addEventListener('click', (e) => {
     case 'close': sheet.close(); break;
     case 'month': ui.month = shiftMonth(ui.month, Number(b.dataset.delta)); render(); break;
     case 'month-today': ui.month = thisMonth(); render(); break;
+    case 'home-cat': ui.homeCat = ui.homeCat === b.dataset.id ? null : b.dataset.id; render(); break;
     case 'ingest-create': run(async () => { await createIngestKey(); toast('연결 주소를 만들었어요. 복사해서 자동화 앱에 붙여넣으세요'); }); break;
     case 'ingest-renew': if (confirm('새 주소로 바꿀까요? 예전 주소는 더 이상 안 되니 자동화 앱에도 새 주소를 붙여넣어야 해요.')) run(async () => { await createIngestKey(); toast('새 주소로 바꿨어요'); }); break;
     case 'ingest-off': if (confirm('결제 알림 연결을 끊을까요? 자동화 앱이 보내도 더 이상 기록되지 않아요.')) run(async () => { await removeIngestKey(); toast('연결을 끊었어요'); }); break;
