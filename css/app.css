@@ -187,9 +187,9 @@ main { padding: 16px 16px calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)
 .tx-amt.expense { color: var(--text); }
 .tx-amt.income { color: var(--income); }
 
-.filters { display: grid; gap: 10px; margin-bottom: 12px; }
+.filters { display: grid; gap: 10px; margin-bottom: 10px; }
 .search { width: 100%; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
-.sum-line { margin: 0; font-size: 14px; }
+.sum-line { margin: 0 0 12px; font-size: 14px; }
 .day { margin-bottom: 12px; padding: 12px; }
 .day-head { display: flex; justify-content: space-between; padding: 0 4px 4px; font-size: 14px; }
 

@@ -338,7 +338,20 @@ function catChart(months, vals, avg) {
 
 /* ---------- 내역 ---------- */
 function renderList() {
-  const d = store.get();
+  return `
+    <header class="page-head">
+      <h1>내역</h1>
+      ${monthSwitcher()}
+    </header>
+
+    <section class="filters">
+      <input type="search" class="search" placeholder="내용, 메모, 카테고리 검색" value="${esc(ui.filter.q)}" data-input="q" aria-label="검색">
+    </section>
+    <div id="list-results">${listResults()}</div>`;
+}
+
+// 검색 결과 부분만 (검색창은 그대로 두어야 한글 입력이 끊기지 않아요)
+function listResults() {
   const L = lookup();
   const f = ui.filter;
   const q = f.q.trim().toLowerCase();
@@ -351,16 +364,7 @@ function renderList() {
   for (const t of list) (groups.get(t.date) || groups.set(t.date, []).get(t.date)).push(t);
 
   return `
-    <header class="page-head">
-      <h1>내역</h1>
-      ${monthSwitcher()}
-    </header>
-
-    <section class="filters">
-      <input type="search" class="search" placeholder="내용, 메모, 카테고리 검색" value="${esc(f.q)}" data-input="q" aria-label="검색">
-      <p class="muted sum-line">${list.length}건 · 지출 <b class="expense">${won(T.expense)}</b></p>
-    </section>
-
+    <p class="muted sum-line">${list.length}건 · 지출 <b class="expense">${won(T.expense)}</b></p>
     ${list.length ? [...groups].map(([date, items]) => {
       const t = totals(items);
       return `<section class="day card">
@@ -1113,7 +1117,9 @@ document.addEventListener('input', (e) => {
     el.value = n ? n.toLocaleString('ko-KR') : '';
     $('#f-err').textContent = '';
   } else if (el.dataset.input === 'q') {
-    ui.filter.q = el.value; render({ keepFocus: true });
+    ui.filter.q = el.value;
+    const box = $('#list-results');
+    if (box) box.innerHTML = listResults(); else render({ keepFocus: true });
   }
 });
 
