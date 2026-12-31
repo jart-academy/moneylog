@@ -26,7 +26,7 @@ export function defaultData() {
         { id: 'c-phone', name: '통신', icon: '📱', budget: 120000 },
         { id: 'c-car', name: '교통', icon: '🚌', budget: 150000 },
         { id: 'c-carcare', name: '차량 유지', icon: '🚗', budget: 100000 },
-        { id: 'c-life', name: '생활용품', icon: '🧻', budget: 100000 },
+        { id: 'c-life', name: '구독케어', icon: '🔄', budget: 100000 },
         { id: 'c-health', name: '의료·건강', icon: '💊', budget: 100000 },
         { id: 'c-edu', name: '교육·육아', icon: '📚', budget: 500000 },
         { id: 'c-fun', name: '문화·여가', icon: '🎬', budget: 150000 },
