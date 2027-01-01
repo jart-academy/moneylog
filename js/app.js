@@ -117,7 +117,7 @@ const monthSwitcher = () => `
 
 function txItem(t, L, { showDate = false } = {}) {
   const c = L.cat(t.categoryId);
-  const sign = t.type === 'income' ? '+' : '-';
+  const sign = t.type === 'income' ? '+' : '';
   return `
     <li>
       <button class="tx" data-action="edit" data-id="${esc(t.id)}">
@@ -180,7 +180,7 @@ function renderHome() {
     </section>
 
     <div class="grid">
-      <section class="card">
+      <section class="card span2">
         <div class="card-head"><h2>어디에 많이 썼을까</h2></div>
         ${catRows.length ? `<ul class="bars">
           ${catRows.map(([id, v]) => { const c = L.cat(id), open = ui.homeCat === id; return `
@@ -193,7 +193,7 @@ function renderHome() {
         </ul>` : '<p class="muted">이 달에는 아직 지출이 없어요.</p>'}
       </section>
 
-      <section class="card">
+      <section class="card span2">
         <div class="card-head"><h2>최근 내역</h2><a href="#list" class="link">전체 보기</a></div>
         ${recent.length ? `<ul class="tx-list">${recent.map((t) => txItem(t, L)).join('')}</ul>` : '<p class="muted">이 달에는 아직 내역이 없어요.</p>'}
       </section>
@@ -372,7 +372,7 @@ function listResults() {
     ${list.length ? [...groups].map(([date, items]) => {
       const t = totals(items);
       return `<section class="day card">
-        <div class="day-head"><b>${dayLabel(date)}</b><span class="muted">${t.expense ? `-${won(t.expense)}` : ''}</span></div>
+        <div class="day-head"><b>${dayLabel(date)}</b><span class="muted">${t.expense ? won(t.expense) : ''}</span></div>
         <ul class="tx-list">${items.map((x) => txItem(x, L)).join('')}</ul>
       </section>`;
     }).join('') : `<section class="empty card"><p>조건에 맞는 내역이 없어요.</p><button class="btn primary" data-action="add">＋ 내역 추가</button></section>`}`;
@@ -411,7 +411,7 @@ function renderStats() {
       <section class="card">
         <div class="card-head"><h2>달별 지출</h2></div>
         <ul class="month-rows">
-          ${[...rows].reverse().map((r) => `<li class="${r.m === ui.month ? 'cur' : ''}"><span>${monthLabel(r.m)}</span><b class="expense">${r.e ? won(r.e) : '-'}</b></li>`).join('')}
+          ${[...rows].reverse().map((r) => `<li class="${r.m === ui.month ? 'cur' : ''}"><span>${monthLabel(r.m)}</span>${r.e ? `<b class="expense">${won(r.e)}</b>` : '<span class="muted small">기록 없음</span>'}</li>`).join('')}
         </ul>
       </section>
     </div>`;
@@ -444,7 +444,7 @@ function afterMove() {
 function renderSettings() {
   const d = store.get();
   const catEditor = (kind, title) => `
-    <section class="card">
+    <section class="card span2 cat-edit">
       <div class="card-head"><h2>${title}</h2><button class="btn sm" data-action="add-cat" data-kind="${kind}">＋ 추가</button></div>
       <ul class="edit-list">
         ${d.categories[kind].map((c, i, arr) => `<li data-row="cat-${esc(c.id)}">
@@ -468,7 +468,7 @@ function renderSettings() {
           <div class="chips">${THEME_MODES.map(([v, l]) => `<button class="chip ${theme().mode === v ? 'on' : ''}" data-action="theme-mode" data-v="${v}">${l}</button>`).join('')}</div></div>
       </section>
 
-      ${catEditor('expense', '지출 카테고리')}
+      ${catEditor('expense', '카테고리')}
 
       <section class="card span2">
         <div class="card-head"><h2>데이터 · 백업</h2></div>

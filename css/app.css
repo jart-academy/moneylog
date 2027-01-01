@@ -151,7 +151,7 @@ main { padding: 16px 16px calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)
 
 .bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .bars li { font-size: 14px; }
-.bar-row { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 7.5em 1fr auto; align-items: center; gap: 10px; cursor: pointer; border-radius: 8px; padding: 2px 0; -webkit-tap-highlight-color: transparent; }
+.bar-row { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 10em 1fr auto; align-items: center; gap: 10px; cursor: pointer; border-radius: 8px; padding: 2px 0; -webkit-tap-highlight-color: transparent; }
 .bar-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .bar-row .chev { display: inline-block; margin-left: 6px; font-size: 11px; color: var(--muted); transition: transform .15s; }
 .bars li.open .chev { transform: rotate(180deg); }
@@ -407,3 +407,9 @@ main { padding: 16px 16px calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)
 .uncat:last-child { border-bottom: 0; }
 .uncat-top { display: flex; justify-content: space-between; gap: 10px; }
 .uncat p { margin: 2px 0 8px; }
+
+/* PC: 카테고리 편집 목록을 두 단으로 (위→아래 순서 유지) */
+@media (min-width: 900px) {
+  .cat-edit .edit-list { display: block; columns: 2; column-gap: 28px; }
+  .cat-edit .edit-list li { break-inside: avoid; margin-bottom: 8px; }
+}
