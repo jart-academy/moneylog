@@ -277,11 +277,12 @@ main { padding: 16px 16px calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)
 .linkbtn { border: 0; background: none; padding: 0; color: var(--muted); text-decoration: underline; font-size: inherit; }
 .fam p { margin: 0 0 10px; }
 .fam h3, .fam .sub { font-size: 14px; margin: 16px 0 8px; }
-.fam-choices { display: grid; gap: 12px; margin-top: 8px; }
-@media (min-width: 700px) { .fam-choices { grid-template-columns: 1fr 1fr; } }
-.fam-box { border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+.fam-choices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 8px; }
+@media (min-width: 700px) { .fam-choices { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.fam-box { border: 1px solid var(--line); border-radius: 14px; padding: 14px; min-width: 0; }
 .fam-box h3 { margin: 0 0 4px; }
 .join-row { display: flex; gap: 8px; }
+.join-row .btn { flex: none; }
 .join-row input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); font-size: 16px; letter-spacing: .08em; text-transform: uppercase; }
 .invite { display: grid; gap: 6px; justify-items: start; background: var(--accent-soft); border-radius: 14px; padding: 14px; margin-top: 4px; }
 .invite .code { font-size: 28px; letter-spacing: .12em; font-variant-numeric: tabular-nums; }
